@@ -46,19 +46,13 @@ export interface SwitchProps
 }
 
 const Switch = React.forwardRef<HTMLButtonElement, SwitchProps>(
-    ({ className, size, checked = false, onCheckedChange, disabled, label, ...props }, ref) => {
-        const [isChecked, setIsChecked] = React.useState(checked);
-
-        React.useEffect(() => {
-            setIsChecked(checked);
-        }, [checked]);
+    ({ className, size, checked, onCheckedChange, disabled, label, ...props }, ref) => {
+        const [internal, setInternal] = React.useState(false);
+        const isChecked = checked ?? internal;
 
         const handleToggle = () => {
-            if (!disabled) {
-                const newValue = !isChecked;
-                setIsChecked(newValue);
-                onCheckedChange?.(newValue);
-            }
+            setInternal(!isChecked);
+            onCheckedChange?.(!isChecked);
         };
 
         const translateClass = {
@@ -73,12 +67,13 @@ const Switch = React.forwardRef<HTMLButtonElement, SwitchProps>(
                     type="button"
                     role="switch"
                     aria-checked={isChecked}
+                    aria-label={label}
                     ref={ref}
                     disabled={disabled}
                     onClick={handleToggle}
                     className={cn(
                         switchVariants({ size }),
-                        isChecked ? 'bg-primary' : 'bg-muted',
+                        isChecked ? 'bg-primary' : 'bg-muted-foreground/40',
                         className
                     )}
                     {...props}

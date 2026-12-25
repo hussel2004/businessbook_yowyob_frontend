@@ -9,8 +9,23 @@
   --background-secondary: 210 40% 98%;
   --foreground: 222 47% 11%;
   --foreground-muted: 215 16% 47%;
+  --card: 0 0% 100%;
+  --card-foreground: 222 47% 11%;
+  --popover: 0 0% 100%;
+  --popover-foreground: 222 47% 11%;
+  --muted: 210 40% 96%;
+  --muted-foreground: 215 19% 38%;
+  --accent: 214 60% 95%;
+  --accent-foreground: 224 64% 33%;
+  --destructive: 0 72% 45%;
+  --destructive-foreground: 0 0% 100%;
   --border: 214 32% 91%;
+  --input: 214 24% 80%;
   --ring: 221 83% 53%;
+
+  /* Séries des graphiques, distinguables aussi par les daltoniens */
+  --chart-1: #2563EB;
+  --chart-2: #EA580C;
   
   /* Scrollbar */
   --scrollbar-thumb: 215 16% 75%;
@@ -23,8 +38,22 @@
   --background-secondary: 217 33% 17%;
   --foreground: 210 40% 98%;
   --foreground-muted: 215 16% 65%;
+  --card: 222 41% 14%;
+  --card-foreground: 210 40% 98%;
+  --popover: 222 41% 14%;
+  --popover-foreground: 210 40% 98%;
+  --muted: 217 33% 20%;
+  --muted-foreground: 215 22% 70%;
+  --accent: 217 40% 24%;
+  --accent-foreground: 210 40% 98%;
+  --destructive: 0 74% 58%;
+  --destructive-foreground: 0 0% 100%;
   --border: 217 33% 25%;
+  --input: 217 30% 34%;
   --ring: 213 94% 68%;
+
+  --chart-1: #3B82F6;
+  --chart-2: #EA580C;
   
   /* Scrollbar */
   --scrollbar-thumb: 215 20% 40%;
@@ -35,6 +64,11 @@
 @layer base {
   * {
     @apply border-border;
+  }
+
+  /* Sans cela, un texte long élargit sa case et la page déborde sur téléphone */
+  .grid > * {
+    min-width: 0;
   }
 
   html {
@@ -274,5 +308,21 @@
   .stagger-children > *:nth-child(6) { animation-delay: 0.3s; }
 }
 
-/* ===== Google Fonts Import ===== */
-/* Inter font - loaded via next/font in layout.tsx for better performance */
+/* ===== Bleu lisible sur fond sombre : celui des boutons y est trop foncé pour du texte ===== */
+.dark .text-primary,
+.dark .hover\:text-primary:hover,
+.dark .group:hover .group-hover\:text-primary {
+  color: #60a5fa;
+}
+
+/* ===== Mouvement réduit, si l'appareil le demande ===== */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

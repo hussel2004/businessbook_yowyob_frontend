@@ -1,93 +1,64 @@
-import { formatDistanceToNow } from 'date-fns';
-import { fr } from 'date-fns/locale';
+'use client';
+
+import Link from 'next/link';
 import {
-    Info,
-    Star,
-    ShieldCheck,
+    Bell,
     Building2,
-    Tag,
+    ClipboardList,
+    Lightbulb,
     MessageSquare,
-    Trash2,
-    Check
+    Newspaper,
+    ShieldCheck,
+    Star,
+    Tag,
+    Users,
+    type LucideIcon,
 } from 'lucide-react';
+import { useFormat } from '@/lib/hooks/use-format';
 import { cn } from '@/lib/utils/cn';
-import { Button, buttonVariants } from '@/components/ui/button';
+import { safeRedirect } from '@/lib/utils/links';
 import type { Notification } from '@/types/notification';
+
+const ICONS: [string, LucideIcon][] = [
+    ['order', ClipboardList],
+    ['review', Star],
+    ['inquiry', MessageSquare],
+    ['suggestion', Lightbulb],
+    ['verification', ShieldCheck],
+    ['member', Users],
+    ['organization', Building2],
+    ['promotion', Tag],
+    ['post', Newspaper],
+];
 
 interface NotificationItemProps {
     notification: Notification;
-    onRead: (id: string) => void;
-    onDelete: (id: string) => void;
+    /** Ouvrir une notification la marque comme lue */
+    onOpen: () => void;
+    actions?: React.ReactNode;
     className?: string;
 }
 
-export function NotificationItem({ notification, onRead, onDelete, className }: NotificationItemProps) {
-    const getIcon = () => {
-        switch (notification.type) {
-            case 'REVIEW': return <Star className="h-5 w-5 text-yellow-500" />;
-            case 'VERIFICATION': return <ShieldCheck className="h-5 w-5 text-blue-500" />;
-            case 'ORGANIZATION_STATUS': return <Building2 className="h-5 w-5 text-purple-500" />;
-            case 'PROMOTION': return <Tag className="h-5 w-5 text-green-500" />;
-            case 'INQUIRY': return <MessageSquare className="h-5 w-5 text-orange-500" />;
-            default: return <Info className="h-5 w-5 text-gray-500" />;
-        }
-    };
-
+/** Une notification ; toute la ligne mène à ce dont elle parle. */
+export function NotificationItem({ notification, onOpen, actions, className }: NotificationItemProps) {
+    const f = useFormat();
+    const Icon = ICONS.find(([start]) => notification.type.startsWith(start))?.[1] ?? Bell;
+    const content = (
+        <>
+            <Icon className={cn('mt-0.5 h-5 w-5 shrink-0', notification.isRead ? 'text-muted-foreground' : 'text-primary')} aria-hidden />
+            <span className="min-w-0 flex-1">
+                <span className={cn('block break-words text-sm', notification.isRead ? 'font-medium' : 'font-bold')}>{notification.title}</span>
+                {notification.body && <span className="line-clamp-2 break-words text-sm text-muted-foreground">{notification.body}</span>}
+                <span className="text-xs text-muted-foreground">{f.ago(notification.createdAt)}</span>
+            </span>
+        </>
+    );
     return (
-        <div className={cn(
-            "flex gap-4 p-4 rounded-lg border transition-colors",
-            notification.isRead ? "bg-card" : "bg-muted/30 border-primary/20",
-            className
-        )}>
-            <div className="mt-1 flex-shrink-0">
-                {getIcon()}
-            </div>
-            <div className="flex-1 space-y-1">
-                <div className="flex items-start justify-between">
-                    <p className={cn("text-sm font-medium leading-none", !notification.isRead && "font-bold")}>
-                        {notification.title}
-                    </p>
-                    <span className="text-xs text-muted-foreground whitespace-nowrap ml-2">
-                        {formatDistanceToNow(new Date(notification.createdAt), { addSuffix: true, locale: fr })}
-                    </span>
-                </div>
-                <p className="text-sm text-muted-foreground line-clamp-2">
-                    {notification.message}
-                </p>
-                {notification.actionUrl && (
-                    <a
-                        href={notification.actionUrl}
-                        className={cn(
-                            buttonVariants({ variant: 'link' }),
-                            "px-0 h-auto text-xs mt-2"
-                        )}
-                    >
-                        Voir les détails
-                    </a>
-                )}
-            </div>
-            <div className="flex flex-col gap-1">
-                {!notification.isRead && (
-                    <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-8 w-8 text-muted-foreground hover:text-primary"
-                        onClick={() => onRead(notification.id)}
-                        title="Marquer comme lu"
-                    >
-                        <Check className="h-4 w-4" />
-                    </Button>
-                )}
-                <Button
-                    variant="ghost"
-                    size="icon"
-                    className="h-8 w-8 text-muted-foreground hover:text-destructive"
-                    onClick={() => onDelete(notification.id)}
-                    title="Supprimer"
-                >
-                    <Trash2 className="h-4 w-4" />
-                </Button>
-            </div>
+        <div className={cn('flex items-start gap-1 transition-colors', !notification.isRead && 'bg-primary/5', className)}>
+            {notification.actionUrl
+                ? <Link href={safeRedirect(notification.actionUrl)} onClick={onOpen} className="flex min-w-0 flex-1 gap-3 p-4 hover:bg-accent/50">{content}</Link>
+                : <div className="flex min-w-0 flex-1 gap-3 p-4">{content}</div>}
+            {actions}
         </div>
     );
 }

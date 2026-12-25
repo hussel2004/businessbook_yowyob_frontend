@@ -1,146 +1,77 @@
 'use client';
 
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
-import { useAuth } from '@/lib/auth/hooks';
-import { Button, buttonVariants } from '@/components/ui/button';
-import Link from 'next/link';
-import { getDashboardStats } from '@/lib/api/dashboard';
-import { Skeleton } from '@/components/ui/skeleton';
-import { Briefcase, Heart, MessageSquare, Star } from 'lucide-react';
-import { cn } from '@/lib/utils/cn';
-import { useRouter } from 'next/navigation';
-import { useEffect } from 'react';
-import toast from 'react-hot-toast';
+import { Building2 } from 'lucide-react';
 
+import { MyBusinessCard } from '@/components/features/organizations/my-business-card';
+import { OPEN_STATUSES } from '@/components/features/orders/order-status';
+import { OrderRow } from '@/components/features/orders/orders-view';
+import { PageTitle } from '@/components/layout/page-title';
+import { buttonVariants } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
+import { getMyOrders } from '@/lib/api/orders';
+import { useAuthStore } from '@/lib/auth/auth-store';
+import { useMyOrganizations } from '@/lib/hooks/use-my-organizations';
+
+/** Accueil personnel : ce que j'ai demandé, et mes entreprises si j'en ai. */
 export default function DashboardPage() {
     const t = useTranslations('dashboard');
-    const tCommon = useTranslations('common');
-    const { user, becomeBusinessOwner, isBecomingBusinessOwner } = useAuth();
+    const user = useAuthStore((s) => s.user);
     const router = useRouter();
-    const isBusinessOwner = user?.accountType === 'BUSINESS';
-    const { data: stats, isLoading } = useQuery({
-        queryKey: ['dashboard-stats', user?.id],
-        queryFn: getDashboardStats,
-        enabled: !!user,
-    });
-
-    useEffect(() => {
-        if (!isLoading && stats && isBusinessOwner) {
-            // Force redirect for Business Owners
-            if (stats.organizationCount === 0) {
-                router.replace('/organizations/create');
-            } else if (stats.organizationCount === 1 && stats.firstOrganizationId) {
-                // TODO: Check for Diamond subscription to allow staying on dashboard
-                // For now, redirect standard business owners to their org
-                router.replace(`/organizations/${stats.firstOrganizationId}`);
-            }
-        }
-    }, [isLoading, stats, isBusinessOwner, router]);
-
-    const handleBecomeBusinessOwner = async () => {
-        try {
-            await becomeBusinessOwner();
-            toast.success(t('becameBusinessOwner'));
-        } catch {
-            toast.error(t('becomeBusinessOwnerError'));
-        }
-    };
-
-    if (isLoading) {
-        return <div className="p-8"><Skeleton className="h-32 w-full" /></div>;
-    }
+    const { data: organizations, isLoading } = useMyOrganizations();
+    const { data: orders, isLoading: ordersLoading } = useQuery({ queryKey: ['my-orders', 1], queryFn: () => getMyOrders(0, 10) });
+    const open = orders?.content.filter((order) => OPEN_STATUSES.includes(order.status)).slice(0, 3) ?? [];
+    const firstName = user?.firstName || user?.displayName;
 
     return (
         <div className="space-y-8">
-            <div>
-                <h1 className="text-3xl font-bold tracking-tight">{t('title')}</h1>
-                <p className="text-muted-foreground">
-                    {t('welcome')}
-                </p>
-            </div>
+            <PageTitle title={firstName ? t('hello', { name: firstName }) : t('title')} description={t('welcome')} />
 
-            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-                {/* Cards content... */}
-                <div className="rounded-xl border bg-card p-6 shadow-sm">
-                    <div className="flex flex-col space-y-2">
-                        <div className="flex items-center justify-between">
-                            <h3 className="font-semibold text-sm text-muted-foreground">{t('myBusinesses')}</h3>
-                            <Briefcase className="h-4 w-4 text-muted-foreground" />
-                        </div>
-                        {isBusinessOwner ? (
-                            <>
-                                <div className="text-3xl font-bold">{stats?.organizationCount || 0}</div>
-
-                                {/* Hide "Add" button if limit reached (1 for standard) */}
-                                {/* For now simplified logic: show only if 0 or Diamond (logic to add later) */}
-                                {stats?.organizationCount === 0 && (
-                                    <Link
-                                        href="/organizations/create"
-                                        className={cn(buttonVariants({ size: 'sm' }), "w-full mt-4")}
-                                    >
-                                        {t('addBusiness')}
-                                    </Link>
-                                )}
-                            </>
-                        ) : (
-                            <>
-                                <p className="text-xs text-muted-foreground">
-                                    {t('listYourBusiness')}
-                                </p>
-                                <Button
-                                    size="sm"
-                                    className="w-full mt-4"
-                                    onClick={handleBecomeBusinessOwner}
-                                    disabled={isBecomingBusinessOwner}
-                                >
-                                    {isBecomingBusinessOwner ? tCommon('loading') : t('becomeBusinessOwner')}
-                                </Button>
-                            </>
-                        )}
+            {!!organizations?.length && (
+                <section className="space-y-3">
+                    <h2 className="text-lg font-semibold">{t('myBusinesses')}</h2>
+                    <div className="grid gap-3 md:grid-cols-2">
+                        {organizations.slice(0, 4).map((organization) => <MyBusinessCard key={organization.id} organization={organization} />)}
                     </div>
-                </div>
+                    {organizations.length > 4 && <Link href="/organizations" className="text-sm font-medium text-primary hover:underline">{t('allBusinesses', { count: organizations.length })}</Link>}
+                </section>
+            )}
 
-                {/* Rest of the cards */}
-                <div className="rounded-xl border bg-card p-6 shadow-sm">
-                    <div className="flex flex-col space-y-2">
-                        <div className="flex items-center justify-between">
-                            <h3 className="font-semibold text-sm text-muted-foreground">{t('reviewsReceived')}</h3>
-                            <Star className="h-4 w-4 text-muted-foreground" />
-                        </div>
-                        <div className="text-3xl font-bold">{stats?.totalReviews || 0}</div>
-                        <p className="text-xs text-muted-foreground mt-2">
-                            {t('reviewsHint')}
-                        </p>
+            <section className="space-y-3">
+                <h2 className="text-lg font-semibold">{t('openOrders')}</h2>
+                {ordersLoading ? <Skeleton className="h-24 rounded-xl" /> : open.length > 0 ? (
+                    <>
+                        <ul className="space-y-3">
+                            {open.map((order) => <OrderRow key={order.id} order={order} onSelect={() => router.push(`/orders?order=${order.id}`)} />)}
+                        </ul>
+                        <Link href="/orders" className="text-sm font-medium text-primary hover:underline">{t('allOrders')}</Link>
+                    </>
+                ) : (
+                    <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-dashed p-5">
+                        <p className="text-sm text-muted-foreground">{t('noOpenOrder')}</p>
+                        <Link href="/search" className={buttonVariants({ variant: 'outline' })}>{t('findBusiness')}</Link>
                     </div>
-                </div>
+                )}
+            </section>
 
-                <div className="rounded-xl border bg-card p-6 shadow-sm">
-                    <div className="flex flex-col space-y-2">
-                        <div className="flex items-center justify-between">
-                            <h3 className="font-semibold text-sm text-muted-foreground">{t('favorites')}</h3>
-                            <Heart className="h-4 w-4 text-muted-foreground" />
-                        </div>
-                        <div className="text-3xl font-bold">{stats?.favoritesCount || 0}</div>
-                        <p className="text-xs text-muted-foreground mt-2">
-                            {t('favoritesHint')}
-                        </p>
-                    </div>
-                </div>
-
-                <div className="rounded-xl border bg-card p-6 shadow-sm">
-                    <div className="flex flex-col space-y-2">
-                        <div className="flex items-center justify-between">
-                            <h3 className="font-semibold text-sm text-muted-foreground">{t('notifications')}</h3>
-                            <MessageSquare className="h-4 w-4 text-muted-foreground" />
-                        </div>
-                        <div className="text-3xl font-bold">{stats?.unreadNotifications || 0}</div>
-                        <p className="text-xs text-muted-foreground mt-2">
-                            {t('notificationsHint')}
-                        </p>
-                    </div>
-                </div>
-            </div>
+            {!isLoading && organizations?.length === 0 && <AddBusiness />}
         </div>
+    );
+}
+
+function AddBusiness() {
+    const t = useTranslations('dashboard');
+    return (
+        <section className="flex flex-wrap items-center gap-5 rounded-xl border border-primary/20 bg-primary/5 p-5">
+            <Building2 className="h-8 w-8 shrink-0 text-primary" aria-hidden />
+            <div className="min-w-0 flex-1 basis-64">
+                <h2 className="font-semibold">{t('ownBusiness')}</h2>
+                <p className="text-sm text-muted-foreground">{t('ownBusinessText')}</p>
+            </div>
+            <Link href="/organizations/create" className={buttonVariants()}>{t('addBusiness')}</Link>
+        </section>
     );
 }

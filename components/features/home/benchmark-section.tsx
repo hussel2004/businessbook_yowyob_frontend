@@ -4,12 +4,13 @@ import Image from 'next/image';
 import { Check, Minus, X } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { cn } from '@/lib/utils/cn';
+import { HomeSection } from './home-section';
 
 type Support = 'yes' | 'partial' | 'no';
 
 interface BenchmarkRow {
     /** Clé de traduction du libellé (home.benchmark.rowN) */
-    key: string;
+    key: `row${1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11}`;
     businessbook: Support;
     gmb: Support;
     yelp: Support;
@@ -31,24 +32,21 @@ const rows: BenchmarkRow[] = [
     { key: 'row11', businessbook: 'yes', gmb: 'no', yelp: 'no', maligah: 'partial', classic: 'yes' },
 ];
 
-function SupportIcon({ status }: { status: Support }) {
-    if (status === 'yes') {
-        return (
-            <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-emerald-100 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-400">
-                <Check className="h-4 w-4" strokeWidth={3} />
-            </span>
-        );
-    }
-    if (status === 'partial') {
-        return (
-            <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-amber-100 text-amber-600 dark:bg-amber-500/15 dark:text-amber-400">
-                <Minus className="h-4 w-4" strokeWidth={3} />
-            </span>
-        );
-    }
+const SUPPORT = {
+    yes: { Icon: Check, label: 'legendYes', style: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400' },
+    partial: { Icon: Minus, label: 'legendPartial', style: 'bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-400' },
+    no: { Icon: X, label: 'legendNo', style: 'bg-red-100 text-red-600 dark:bg-red-500/15 dark:text-red-400' },
+} as const;
+
+function SupportIcon({ status, decorative }: { status: Support; decorative?: boolean }) {
+    const t = useTranslations('home.benchmark');
+    const { Icon, label, style } = SUPPORT[status];
     return (
-        <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-red-100 text-red-500 dark:bg-red-500/15 dark:text-red-400">
-            <X className="h-4 w-4" strokeWidth={3} />
+        <span
+            className={cn('inline-flex h-7 w-7 items-center justify-center rounded-full', style)}
+            {...(decorative ? { 'aria-hidden': true } : { role: 'img', 'aria-label': t(label) })}
+        >
+            <Icon className="h-4 w-4" strokeWidth={3} />
         </span>
     );
 }
@@ -107,26 +105,14 @@ export function BenchmarkSection() {
     const t = useTranslations('home.benchmark');
 
     return (
-        <section className="py-16 md:py-24">
-            <div className="container-wrapper">
-                <div className="text-center mb-12">
-                    <span className="inline-flex items-center px-4 py-1.5 rounded-full bg-primary/10 text-primary text-sm font-medium mb-4">
-                        {t('badge')}
-                    </span>
-                    <h2 className="text-2xl md:text-3xl font-bold mb-2">
-                        {t('title')}
-                    </h2>
-                    <p className="text-muted-foreground max-w-2xl mx-auto">
-                        {t('subtitle')}
-                    </p>
-                </div>
-
+        <HomeSection title={t('title')} text={t('subtitle')}>
+            <div>
                 <div className="rounded-2xl border bg-card shadow-soft overflow-hidden">
                     <div className="overflow-x-auto">
-                        <table className="w-full min-w-[1040px] border-collapse">
+                        <table className="w-full min-w-[720px] sm:min-w-[1040px] border-collapse">
                             <thead>
                                 <tr className="border-b bg-muted/30">
-                                    <th className="text-left font-semibold text-sm text-muted-foreground uppercase tracking-wide px-6 py-5 w-[28%]">
+                                    <th className="text-left font-semibold text-sm text-muted-foreground uppercase tracking-wide px-4 sm:px-6 py-5 w-[28%]">
                                         {t('featureColumn')}
                                     </th>
                                     <th className="px-4 py-5 w-[18%]">
@@ -175,7 +161,7 @@ export function BenchmarkSection() {
                                             idx % 2 === 1 && 'bg-muted/20'
                                         )}
                                     >
-                                        <td className="px-6 py-4 text-sm font-medium text-foreground">
+                                        <td className="px-4 sm:px-6 py-4 text-sm font-medium text-foreground">
                                             {t(row.key)}
                                         </td>
                                         <td className="px-4 py-4">
@@ -212,19 +198,19 @@ export function BenchmarkSection() {
 
                 <div className="flex flex-wrap items-center justify-center gap-6 mt-6 text-xs text-muted-foreground">
                     <div className="flex items-center gap-2">
-                        <SupportIcon status="yes" />
+                        <SupportIcon status="yes" decorative />
                         <span>{t('legendYes')}</span>
                     </div>
                     <div className="flex items-center gap-2">
-                        <SupportIcon status="partial" />
+                        <SupportIcon status="partial" decorative />
                         <span>{t('legendPartial')}</span>
                     </div>
                     <div className="flex items-center gap-2">
-                        <SupportIcon status="no" />
+                        <SupportIcon status="no" decorative />
                         <span>{t('legendNo')}</span>
                     </div>
                 </div>
             </div>
-        </section>
+        </HomeSection>
     );
 }

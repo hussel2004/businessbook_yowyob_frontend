@@ -2,125 +2,90 @@
 
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
-import { z } from 'zod';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useTranslations } from 'next-intl';
+import toast from 'react-hot-toast';
+import { Star } from 'lucide-react';
+
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@/components/ui/modal';
 import { Textarea } from '@/components/ui/textarea';
-import { Star } from 'lucide-react';
+import { errorMessage } from '@/lib/api/client';
 import { createReview } from '@/lib/api/reviews';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
-import toast from 'react-hot-toast';
 import { cn } from '@/lib/utils/cn';
 
-const reviewSchema = z.object({
-    rating: z.number().min(1, 'La note est requise').max(5),
-    title: z.string().min(3, 'Le titre doit faire au moins 3 caractères').max(100),
-    content: z.string().min(10, 'Votre avis doit faire au moins 10 caractères').max(2000),
-});
-
-type ReviewFormValues = z.infer<typeof reviewSchema>;
-
-interface ReviewFormProps {
-    organizationId: string;
-    onSuccess?: () => void;
-    onCancel?: () => void;
+interface FormValues {
+    rating: number;
+    title: string;
+    content: string;
 }
 
-export function ReviewForm({ organizationId, onSuccess, onCancel }: ReviewFormProps) {
-    const [hoveredRating, setHoveredRating] = useState(0);
+/** Donner son avis ; à placer dans une fenêtre. */
+export function ReviewForm({ organizationId, onClose }: { organizationId: string; onClose: () => void }) {
+    const t = useTranslations('reviews');
+    const tCommon = useTranslations('common');
     const queryClient = useQueryClient();
-
-    const { register, handleSubmit, setValue, watch, formState: { errors } } = useForm<ReviewFormValues>({
-        resolver: zodResolver(reviewSchema),
-        defaultValues: {
-            rating: 0,
-        }
+    const [hovered, setHovered] = useState(0);
+    const { register, handleSubmit, setValue, watch, formState: { errors } } = useForm<FormValues>({
+        defaultValues: { rating: 0, title: '', content: '' },
     });
+    const rating = watch('rating');
 
-    const currentRating = watch('rating');
-
-    const mutation = useMutation({
-        mutationFn: (data: ReviewFormValues) => createReview(organizationId, data),
+    const publish = useMutation({
+        mutationFn: (data: FormValues) => createReview(organizationId, data),
         onSuccess: () => {
-            toast.success('Votre avis a été publié !');
-            queryClient.invalidateQueries({ queryKey: ['reviews'] });
-            queryClient.invalidateQueries({ queryKey: ['has-reviewed', organizationId] });
-            onSuccess?.();
+            toast.success(t('published'));
+            queryClient.invalidateQueries({ queryKey: ['organization'] });
+            queryClient.setQueryData(['has-reviewed', organizationId], true);
+            onClose();
         },
-        onError: (error: any) => {
-            console.error('Review submission error:', error);
-            toast.error(error?.response?.data?.message || 'Une erreur est survenue.');
-        }
     });
 
-    const onSubmit = (data: ReviewFormValues) => {
-        console.log('Submitting review:', data);
-        mutation.mutate(data);
-    };
-
-    const onError = (formErrors: any) => {
-        console.log('Form validation errors:', formErrors);
-        const errorMessages = Object.values(formErrors).map((e: any) => e.message).join(', ');
-        toast.error(`Veuillez corriger: ${errorMessages}`);
-    };
+    register('rating', { validate: (v) => v > 0 || t('ratingMissing') });
 
     return (
-        <form onSubmit={handleSubmit(onSubmit, onError)} className="space-y-6">
-            <div className="space-y-2">
-                <Label>Note globale</Label>
-                <div className="flex gap-1">
-                    {[1, 2, 3, 4, 5].map((star) => (
-                        <button
-                            key={star}
-                            type="button"
-                            className="focus:outline-none transition-transform hover:scale-110"
-                            onMouseEnter={() => setHoveredRating(star)}
-                            onMouseLeave={() => setHoveredRating(0)}
-                            onClick={() => setValue('rating', star, { shouldValidate: true })}
-                        >
-                            <Star
-                                className={cn(
-                                    "h-8 w-8",
-                                    star <= (hoveredRating || currentRating)
-                                        ? "fill-yellow-400 text-yellow-400"
-                                        : "text-muted-foreground/30"
-                                )}
-                            />
-                        </button>
-                    ))}
+        <form onSubmit={handleSubmit((data) => publish.mutate(data))} noValidate>
+            <ModalHeader><ModalTitle>{t('write')}</ModalTitle></ModalHeader>
+            <ModalBody className="space-y-5">
+                {publish.error && <Alert variant="error"><AlertDescription>{errorMessage(publish.error, tCommon('error'))}</AlertDescription></Alert>}
+                <fieldset className="space-y-2">
+                    <legend className="text-sm font-medium">{t('yourRating')}</legend>
+                    <div className="flex gap-1" onMouseLeave={() => setHovered(0)}>
+                        {[1, 2, 3, 4, 5].map((star) => (
+                            <button
+                                key={star}
+                                type="button"
+                                aria-pressed={rating === star}
+                                aria-label={t('stars', { rating: star })}
+                                onMouseEnter={() => setHovered(star)}
+                                onClick={() => setValue('rating', star, { shouldValidate: true })}
+                                className="rounded p-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            >
+                                <Star className={cn('h-8 w-8', star <= (hovered || rating) ? 'fill-yellow-400 text-yellow-400' : 'text-muted-foreground/40')} aria-hidden />
+                            </button>
+                        ))}
+                    </div>
+                    {errors.rating && <p className="text-sm text-destructive" role="alert">{errors.rating.message}</p>}
+                </fieldset>
+                <div className="space-y-2">
+                    <Label htmlFor="review-title">{t('title')}</Label>
+                    <Input id="review-title" maxLength={100} error={!!errors.title} {...register('title', { validate: (v) => !!v.trim() || t('titleMissing') })} />
+                    {errors.title && <p className="text-sm text-destructive" role="alert">{errors.title.message}</p>}
                 </div>
-                {errors.rating && <span className="text-xs text-destructive">{errors.rating.message}</span>}
-            </div>
-
-            <div className="space-y-2">
-                <Label htmlFor="title">Titre de votre avis</Label>
-                <Input id="title" placeholder="Ex: Excellente expérience !" {...register('title')} />
-                {errors.title && <span className="text-xs text-destructive">{errors.title.message}</span>}
-            </div>
-
-            <div className="space-y-2">
-                <Label htmlFor="content">Votre avis détaillé</Label>
-                <Textarea
-                    id="content"
-                    placeholder="Racontez votre expérience..."
-                    rows={4}
-                    {...register('content')}
-                />
-                {errors.content && <span className="text-xs text-destructive">{errors.content.message}</span>}
-            </div>
-
-            <div className="flex justify-end gap-3 pt-2">
-                {onCancel && (
-                    <Button type="button" variant="outline" onClick={onCancel}>
-                        Annuler
-                    </Button>
-                )}
-                <Button type="submit" disabled={mutation.isPending}>
-                    {mutation.isPending ? 'Envoi...' : 'Publier mon avis'}
-                </Button>
-            </div>
+                <div className="space-y-2">
+                    <Label htmlFor="review-content">{t('content')}</Label>
+                    <Textarea id="review-content" rows={5} maxLength={2000} error={!!errors.content}
+                        {...register('content', { validate: (v) => v.trim().length >= 10 || t('contentTooShort') })} />
+                    {errors.content && <p className="text-sm text-destructive" role="alert">{errors.content.message}</p>}
+                </div>
+            </ModalBody>
+            <ModalFooter className="gap-2">
+                <Button type="button" variant="outline" onClick={onClose}>{tCommon('cancel')}</Button>
+                <Button type="submit" isLoading={publish.isPending}>{t('publish')}</Button>
+            </ModalFooter>
         </form>
     );
 }

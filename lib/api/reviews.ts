@@ -1,181 +1,57 @@
-import { post, get, del } from './client';
-import { ENDPOINTS } from './endpoints';
+import { del, get, post, put } from './client';
+import type { PageResponse } from '@/types/api';
 
-// Types
 export interface Review {
     id: string;
     organizationId: string;
-    userId: string;
-    userName: string;
-    userAvatarUrl?: string;
+    actorId: string;
+    actorName: string | null;
+    actorAvatar?: string | null;
     rating: number;
-    title: string;
-    content: string;
-    pros?: string;
-    cons?: string;
-    visitDate?: string;
-    isAnonymous?: boolean;
+    title?: string | null;
+    content?: string | null;
+    /** Constaté par le serveur dans les demandes terminées */
+    isVerifiedPurchase: boolean;
+    visitDate?: string | null;
+    status: 'pending' | 'published' | 'flagged' | 'rejected' | 'deleted';
     helpfulCount: number;
     unhelpfulCount: number;
-    userVote?: 'helpful' | 'unhelpful' | null;
-    response?: ReviewResponse;
-    status: 'pending' | 'published' | 'hidden' | 'flagged';
+    responseId?: string | null;
+    responseContent?: string | null;
+    responseDate?: string | null;
+    /** Vote du visiteur connecté */
+    userVote?: Vote | null;
     createdAt: string;
-    updatedAt: string;
 }
 
-export interface ReviewResponse {
-    id: string;
-    content: string;
-    createdAt: string;
-    updatedAt: string;
-}
+export type Vote = 'helpful' | 'unhelpful';
+export const REPORT_REASONS = ['spam', 'offensive', 'fake', 'other'] as const;
+export type ReportReason = (typeof REPORT_REASONS)[number];
 
-export interface ReviewSummary {
-    averageRating: number;
-    totalReviews: number;
-    distribution: {
-        1: number;
-        2: number;
-        3: number;
-        4: number;
-        5: number;
-    };
-}
+// Clients
 
-export interface CreateReviewRequest {
-    title: string;
-    content: string;
-    rating: number;
-    pros?: string;
-    cons?: string;
-    visitDate?: string;
-    isAnonymous?: boolean;
-}
+export const createReview = (orgId: string, review: { rating: number; title: string; content: string }) =>
+    post<Review>(`/organizations/${orgId}/reviews`, review);
 
-export interface ReportReviewRequest {
-    reason: 'spam' | 'offensive' | 'fake' | 'inappropriate' | 'other';
-    details?: string;
-}
+export const hasUserReviewed = (orgId: string) => get<boolean>(`/organizations/${orgId}/reviews/check`);
 
-// API Functions
-
-/**
- * Get reviews for an organization with pagination
- */
-export async function getOrganizationReviews(
-    orgId: string,
-    params?: { page?: number; size?: number; sort?: string }
-): Promise<{ content: Review[]; totalPages: number; totalElements: number }> {
-    return get(`/organizations/${orgId}/reviews`, params);
-}
-
-/**
- * Get review summary (stats) for an organization
- */
-export async function getReviewSummary(orgId: string): Promise<ReviewSummary> {
-    const response = await get<any>(`/organizations/${orgId}/reviews/stats`);
-    return {
-        averageRating: response.averageRating,
-        totalReviews: response.totalReviews,
-        distribution: {
-            1: response.rating1Count,
-            2: response.rating2Count,
-            3: response.rating3Count,
-            4: response.rating4Count,
-            5: response.rating5Count,
-        }
-    };
-}
-
-/**
- * Create a new review
- */
-export async function createReview(
-    orgId: string,
-    data: CreateReviewRequest
-): Promise<Review> {
-    const url = ENDPOINTS.ORGANIZATIONS.REVIEWS(orgId);
-    // Map frontend request to backend expected format
-    return post(url, {
-        reviewableType: 'organization',
-        reviewableId: orgId,
-        rating: data.rating,
-        title: data.title,
-        content: data.content,
-        isVerifiedPurchase: false,
-        visitDate: data.visitDate || null
+export const voteOnReview = (reviewId: string, vote: Vote) =>
+    post<{ helpfulCount: number; unhelpfulCount: number }>(`/reviews/${reviewId}/vote`, {
+        voteType: vote === 'helpful' ? 'helpful' : 'not_helpful',
     });
-}
 
-/**
- * Check if user has already reviewed an organization
- */
-export async function hasUserReviewed(orgId: string): Promise<{ hasReviewed: boolean }> {
-    return get(ENDPOINTS.ORGANIZATIONS.HAS_REVIEWED(orgId));
-}
+export const removeVote = (reviewId: string) => del(`/reviews/${reviewId}/vote`);
 
-/**
- * Vote on a review (helpful/unhelpful)
- */
-export async function voteOnReview(
-    reviewId: string,
-    vote: 'helpful' | 'unhelpful'
-): Promise<{ helpfulCount: number; unhelpfulCount: number }> {
-    return post(`/reviews/${reviewId}/vote`, { vote });
-}
+export const reportReview = (reviewId: string, reason: ReportReason, description: string) =>
+    post<void>(`/reviews/${reviewId}/report`, { reason, description });
 
-/**
- * Remove vote from a review
- */
-export async function removeVote(reviewId: string): Promise<void> {
-    return del(`/reviews/${reviewId}/vote`);
-}
+// Entreprise
 
-/**
- * Report a review
- */
-export async function reportReview(
-    reviewId: string,
-    data: ReportReviewRequest
-): Promise<void> {
-    return post(`/reviews/${reviewId}/report`, data);
-}
+export const getOwnerReviews = (orgId: string, params?: { page?: number; size?: number; status?: string }) =>
+    get<PageResponse<Review>>(`/organizations/${orgId}/reviews/manage`, params);
 
-/**
- * Respond to a review (organization owner only)
- */
-export async function respondToReview(
-    reviewId: string,
-    content: string
-): Promise<ReviewResponse> {
-    return post(`/reviews/${reviewId}/respond`, { content });
-}
+export const respondToReview = (reviewId: string, content: string) => post(`/reviews/${reviewId}/respond`, { content });
 
-/**
- * Update a review response (organization owner only)
- */
-export async function updateReviewResponse(
-    reviewId: string,
-    content: string
-): Promise<ReviewResponse> {
-    return post(`/reviews/${reviewId}/respond`, { content });
-}
+export const updateReviewResponse = (reviewId: string, content: string) => put(`/reviews/${reviewId}/respond`, { content });
 
-/**
- * Delete a review response (organization owner only)
- */
-export async function deleteReviewResponse(reviewId: string): Promise<void> {
-    return del(`/reviews/${reviewId}/respond`);
-}
-
-/**
- * Get reviews for owner's organization (includes flagged ones)
- */
-export async function getOwnerReviews(
-    orgId: string,
-    params?: { page?: number; size?: number; status?: string }
-): Promise<{ content: Review[]; totalPages: number; totalElements: number }> {
-    return get(`/organizations/${orgId}/reviews/manage`, params);
-}
-
+export const deleteReviewResponse = (reviewId: string) => del(`/reviews/${reviewId}/respond`);

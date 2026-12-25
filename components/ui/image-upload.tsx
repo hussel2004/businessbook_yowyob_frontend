@@ -1,22 +1,25 @@
 'use client';
 
 import { useState, useRef, useEffect } from 'react';
-import { Upload, X, Image as ImageIcon, Loader2 } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { Upload, X, Loader2 } from 'lucide-react';
 import Image from 'next/image';
 import toast from 'react-hot-toast';
 import { useTranslations } from 'next-intl';
 import { getAccessToken } from '@/lib/auth/storage';
 import { getApiBaseUrl, getAssetUrl } from '@/lib/api/endpoints';
+import { IMAGE_TYPES, MAX_FILE_SIZE } from '@/lib/utils/files';
 
 interface ImageUploadProps {
     value?: string;
     onChange: (url: string | undefined) => void;
     category?: string;
     className?: string;
+    /** Carré pour un logo */
+    aspect?: 'video' | 'square';
 }
 
-export function ImageUpload({ value, onChange, category = 'services', className }: ImageUploadProps) {
+export function ImageUpload({ value, onChange, category = 'services', className, aspect = 'video' }: ImageUploadProps) {
+    const shape = aspect === 'square' ? 'aspect-square' : 'aspect-video';
     const t = useTranslations('upload');
     const [isUploading, setIsUploading] = useState(false);
     const [preview, setPreview] = useState<string | null>(value || null);
@@ -31,14 +34,12 @@ export function ImageUpload({ value, onChange, category = 'services', className 
         const file = e.target.files?.[0];
         if (!file) return;
 
-        // Validate file type
-        if (!file.type.startsWith('image/')) {
+        if (!IMAGE_TYPES.includes(file.type)) {
             toast.error(t('selectImage'));
             return;
         }
 
-        // Validate file size (max 5MB)
-        if (file.size > 5 * 1024 * 1024) {
+        if (file.size > MAX_FILE_SIZE) {
             toast.error(t('tooLarge'));
             return;
         }
@@ -142,7 +143,7 @@ export function ImageUpload({ value, onChange, category = 'services', className 
             <input
                 ref={inputRef}
                 type="file"
-                accept="image/*"
+                accept={IMAGE_TYPES.join(',')}
                 className="hidden"
                 onChange={handleFileSelect}
                 disabled={isUploading}
@@ -150,13 +151,12 @@ export function ImageUpload({ value, onChange, category = 'services', className 
 
             {preview ? (
                 <div className="relative rounded-lg border overflow-hidden bg-muted">
-                    <div className="aspect-video relative">
+                    <div className={`${shape} relative`}>
                         <Image
                             src={getAssetUrl(preview) || preview || ''}
-                            alt="Preview"
+                            alt=""
                             fill
                             className="object-cover"
-                            unoptimized={true}
                         />
                     </div>
                     {isUploading && (
@@ -168,7 +168,8 @@ export function ImageUpload({ value, onChange, category = 'services', className 
                         <button
                             type="button"
                             onClick={handleRemove}
-                            className="absolute top-2 right-2 p-1.5 bg-red-500 text-white rounded-full hover:bg-red-600 transition-colors"
+                            className="absolute right-2 top-2 rounded-full bg-background/90 p-1.5 text-foreground shadow transition-colors hover:bg-destructive hover:text-destructive-foreground"
+                            aria-label={t('remove')}
                         >
                             <X className="h-4 w-4" />
                         </button>
@@ -178,9 +179,7 @@ export function ImageUpload({ value, onChange, category = 'services', className 
                 <button
                     type="button"
                     onClick={() => inputRef.current?.click()}
-                    className="w-full aspect-video rounded-lg border-2 border-dashed border-muted-foreground/25 
-                               hover:border-primary/50 hover:bg-muted/50 transition-colors
-                               flex flex-col items-center justify-center gap-2 text-muted-foreground"
+                    className={`w-full ${shape} flex flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed border-muted-foreground/25 text-muted-foreground transition-colors hover:border-primary/50 hover:bg-muted/50`}
                     disabled={isUploading}
                 >
                     {isUploading ? (
@@ -190,7 +189,7 @@ export function ImageUpload({ value, onChange, category = 'services', className 
                             <div className="p-3 rounded-full bg-muted">
                                 <Upload className="h-6 w-6" />
                             </div>
-                            <div className="text-center">
+                            <div className="px-2 text-center">
                                 <p className="text-sm font-medium">{t('clickToUpload')}</p>
                                 <p className="text-xs">{t('fileHint')}</p>
                             </div>

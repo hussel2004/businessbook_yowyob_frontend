@@ -1,170 +1,60 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
-import { clearTokens, hasTokens } from './storage';
+import type { User } from '@/types/user';
+import { clearAccessToken, getAccessToken, SESSION_EXPIRED_EVENT } from './storage';
 
-import { type User, type UserRole } from '@/types/user';
-export type { User, UserRole };
-
-/**
- * Auth store state
- */
 interface AuthState {
-    // State
     user: User | null;
     isAuthenticated: boolean;
+    /** Vrai tant que la session enregistrée n'a pas été relue. */
     isLoading: boolean;
-    isInitialized: boolean;
+    /** La session s'est terminée d'elle-même : la page de connexion l'explique. */
+    sessionExpired: boolean;
 
-    // Actions
     setUser: (user: User) => void;
-    updateUser: (updates: Partial<User>) => void;
-    setLoading: (loading: boolean) => void;
-    setInitialized: (initialized: boolean) => void;
+    /** Déconnexion voulue. */
     logout: () => void;
-    reset: () => void;
+    /** Le jeton n'est plus là, ou n'est plus accepté. */
+    expire: () => void;
 }
 
-/**
- * Initial state
- */
-const initialState = {
-    user: null,
-    isAuthenticated: false,
-    isLoading: true,
-    isInitialized: false,
-};
+const SIGNED_OUT = { user: null, isAuthenticated: false, isLoading: false };
 
-/**
- * Auth store with persistence
- */
 export const useAuthStore = create<AuthState>()(
     persist(
-        (set, get) => ({
-            ...initialState,
+        (set) => ({
+            ...SIGNED_OUT,
+            isLoading: true,
+            sessionExpired: false,
 
-            /**
-             * Set the authenticated user
-             */
-            setUser: (user: User) => {
-                set({
-                    user,
-                    isAuthenticated: true,
-                    isLoading: false,
-                    isInitialized: true,
-                });
-            },
-
-            /**
-             * Update user properties
-             */
-            updateUser: (updates: Partial<User>) => {
-                const currentUser = get().user;
-                if (currentUser) {
-                    set({
-                        user: { ...currentUser, ...updates },
-                    });
-                }
-            },
-
-            /**
-             * Set loading state
-             */
-            setLoading: (loading: boolean) => {
-                set({ isLoading: loading });
-            },
-
-            /**
-             * Set initialization state
-             */
-            setInitialized: (initialized: boolean) => {
-                set({ isInitialized: initialized, isLoading: false });
-            },
-
-            /**
-             * Logout - clear tokens and reset state
-             */
+            setUser: (user) => set({ user, isAuthenticated: true, isLoading: false, sessionExpired: false }),
             logout: () => {
-                clearTokens();
-                set({
-                    user: null,
-                    isAuthenticated: false,
-                    isLoading: false,
-                    isInitialized: true,
-                });
+                clearAccessToken();
+                set({ ...SIGNED_OUT, sessionExpired: false });
             },
-
-            /**
-             * Reset to initial state
-             */
-            reset: () => {
-                clearTokens();
-                set(initialState);
+            expire: () => {
+                clearAccessToken();
+                set((state) => ({ ...SIGNED_OUT, sessionExpired: state.isAuthenticated || state.sessionExpired }));
             },
         }),
         {
             name: 'businessbook-auth',
             storage: createJSONStorage(() => localStorage),
-            partialize: (state) => ({
-                user: state.user,
-                isAuthenticated: state.isAuthenticated,
-            }),
+            partialize: ({ user, isAuthenticated }) => ({ user, isAuthenticated }),
+            // <Session /> la relit après le premier affichage, qui doit être le même que celui du serveur
+            skipHydration: true,
             onRehydrateStorage: () => (state) => {
-                // After rehydration, check if tokens exist
-                if (state) {
-                    const tokensExist = hasTokens();
-                    if (!tokensExist) {
-                        state.logout();
-                    } else {
-                        state.setInitialized(true);
-                    }
-                }
+                if (!state) return;
+                if (!getAccessToken()) state.expire();
+                else if (state.user) state.setUser(state.user);
             },
         }
     )
 );
 
-/**
- * Selector: Get current user
- */
-export const selectUser = (state: AuthState) => state.user;
+if (typeof window !== 'undefined') {
+    window.addEventListener(SESSION_EXPIRED_EVENT, () => useAuthStore.getState().expire());
+}
 
-/**
- * Selector: Check if authenticated
- */
-export const selectIsAuthenticated = (state: AuthState) => state.isAuthenticated;
-
-/**
- * Selector: Check if loading
- */
-export const selectIsLoading = (state: AuthState) => state.isLoading;
-
-/**
- * Selector: Check if user has specific role
- * @deprecated `user.role` n'est jamais peuplé par le backend (kernel) — utiliser
- * selectIsAdmin / selectIsSuperAdmin, dérivés des permissions kernel réelles.
- */
-export const selectHasRole = (role: UserRole) => (state: AuthState) =>
-    state.user?.role === role;
-
-/**
- * Selector: Check if user is platform admin (admin BusinessBook ou super-admin)
- * Basé sur les permissions kernel réelles (isPlatformAdmin/isPlatformSuperAdmin
- * renvoyés par GET /api/auth/me), pas sur le champ `role` (jamais peuplé).
- */
-export const selectIsAdmin = (state: AuthState) =>
-    state.user?.isPlatformAdmin === true || state.user?.isPlatformSuperAdmin === true;
-
-/**
- * Selector: Check if user is platform super admin
- */
-export const selectIsSuperAdmin = (state: AuthState) =>
-    state.user?.isPlatformSuperAdmin === true;
-
-/**
- * Selector: Check if user has upgraded to a business owner account
- * (accountType === 'BUSINESS', dérivé côté backend depuis les permissions kernel
- * OU le passage self-service "devenir business owner"). Seule source de vérité pour
- * conditionner l'accès à "Mes entreprises" / la création d'organisation.
- */
-export const selectIsBusinessOwner = (state: AuthState) =>
-    state.user?.accountType === 'BUSINESS';
+/** Droits d'administration de la plateforme, tels que le kernel les donne. */
+export const selectIsAdmin = (state: AuthState) => !!state.user?.isPlatformAdmin || !!state.user?.isPlatformSuperAdmin;

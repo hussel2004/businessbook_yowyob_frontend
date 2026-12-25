@@ -1,41 +1,23 @@
-import { Metadata } from 'next';
+import type { Metadata } from 'next';
+import { getTranslations } from 'next-intl/server';
+import { getAssetUrl } from '@/lib/api/endpoints';
 import { getOrganizationBySlug } from '@/lib/api/public';
-import BusinessPageClient from '@/app/(public)/business/[slug]/client';
+import BusinessPageClient from './client';
 
 interface Props {
     params: { slug: string };
-    searchParams?: { [key: string]: string | string[] | undefined };
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
     try {
         const org = await getOrganizationBySlug(params.slug);
-
-        const title = `${org.longName} - BusinessBook Cameroun`;
-        const description = org.shortDescription || org.description?.slice(0, 160) || `Découvrez ${org.longName} sur BusinessBook Cameroun.`;
-        const images = org.coverImageUrl ? [org.coverImageUrl] : undefined;
-
-        return {
-            title,
-            description,
-            openGraph: {
-                title,
-                description,
-                images,
-                type: 'website',
-            },
-            twitter: {
-                card: 'summary_large_image',
-                title,
-                description,
-                images,
-            },
-        };
-    } catch (error) {
-        return {
-            title: 'Entreprise - BusinessBook Cameroun',
-            description: 'Annuaire des entreprises camerounaises.',
-        };
+        const title = org.longName;
+        const description = org.tagline || org.description?.slice(0, 160) || (await getTranslations('meta'))('description');
+        const images = org.coverImageUrl || org.logoUrl ? [getAssetUrl(org.coverImageUrl || org.logoUrl)!] : undefined;
+        return { title, description, openGraph: { title, description, images, type: 'website' }, twitter: { card: 'summary_large_image', title, description, images } };
+    } catch {
+        // Fiche supprimée ou suspendue : la page l'explique, les moteurs de recherche n'ont pas à la retenir
+        return { robots: { index: false } };
     }
 }
 

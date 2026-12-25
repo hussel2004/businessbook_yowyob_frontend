@@ -13,6 +13,7 @@ const config: Config = {
                 // Primary: Blue (trust, professionalism)
                 primary: {
                     DEFAULT: '#2563EB',
+                    foreground: '#FFFFFF',
                     50: '#EFF6FF',
                     100: '#DBEAFE',
                     200: '#BFDBFE',
@@ -28,6 +29,8 @@ const config: Config = {
                 // Secondary: Orange (energy, action, Africa inspired)
                 secondary: {
                     DEFAULT: '#F97316',
+                    // Brun foncé : le blanc n'est pas lisible sur cet orange
+                    foreground: '#431407',
                     50: '#FFF7ED',
                     100: '#FFEDD5',
                     200: '#FED7AA',
@@ -74,11 +77,32 @@ const config: Config = {
                     DEFAULT: 'hsl(var(--foreground))',
                     muted: 'hsl(var(--foreground-muted))',
                 },
+                card: {
+                    DEFAULT: 'hsl(var(--card))',
+                    foreground: 'hsl(var(--card-foreground))',
+                },
+                popover: {
+                    DEFAULT: 'hsl(var(--popover))',
+                    foreground: 'hsl(var(--popover-foreground))',
+                },
+                muted: {
+                    DEFAULT: 'hsl(var(--muted))',
+                    foreground: 'hsl(var(--muted-foreground))',
+                },
+                accent: {
+                    DEFAULT: 'hsl(var(--accent))',
+                    foreground: 'hsl(var(--accent-foreground))',
+                },
+                destructive: {
+                    DEFAULT: 'hsl(var(--destructive))',
+                    foreground: 'hsl(var(--destructive-foreground))',
+                },
+                input: 'hsl(var(--input))',
                 border: 'hsl(var(--border))',
                 ring: 'hsl(var(--ring))',
             },
             fontFamily: {
-                sans: ['Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+                sans: ['var(--font-inter)', 'Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'],
             },
             fontSize: {
                 '2xs': ['0.625rem', { lineHeight: '0.875rem' }],
@@ -105,6 +129,7 @@ const config: Config = {
                 'slide-in-down': 'slideInDown 0.3s ease-out',
                 'scale-in': 'scaleIn 0.2s ease-out',
                 'pulse-soft': 'pulseSoft 2s infinite',
+                'stamp': 'stamp 0.25s ease-out',
                 'shimmer': 'shimmer 2s infinite',
                 'progress-indeterminate': 'progressIndeterminate 1.5s ease-in-out infinite',
             },
@@ -136,6 +161,10 @@ const config: Config = {
                 scaleIn: {
                     '0%': { transform: 'scale(0.95)', opacity: '0' },
                     '100%': { transform: 'scale(1)', opacity: '1' },
+                },
+                stamp: {
+                    '0%': { transform: 'rotate(-6deg) scale(1.6)', opacity: '0' },
+                    '100%': { transform: 'rotate(-6deg) scale(1)', opacity: '1' },
                 },
                 pulseSoft: {
                     '0%, 100%': { opacity: '1' },

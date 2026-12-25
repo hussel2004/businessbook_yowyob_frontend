@@ -1,24 +1,9 @@
 import { get, post } from './client';
+import type { OrganizationAd } from './ads';
 
-/**
- * Tarifs et paiements — servis par le backend, qui les relaie au kernel.
- *
- * Le frontend n'envoie jamais de montant : il choisit une formule ou un
- * emplacement, le serveur recalcule le prix. Le catalogue ci-dessous ne sert
- * qu'à l'affichage.
- */
-
+/** Le site n'envoie jamais de montant : il choisit une formule, le serveur calcule le prix et l'encaisse par le kernel. */
 export type BoostPlanCode = 'MONTHLY' | 'QUARTERLY' | 'YEARLY';
-
-export type AdPlacementCode =
-    | 'POPUP'
-    | 'HOME_HERO'
-    | 'HOME_SIDEBAR'
-    | 'SEARCH_SIDEBAR'
-    | 'ORG_DETAIL_SIDEBAR';
-
-export type PaymentMethod = 'MOBILE_MONEY' | 'CARD';
-
+export type AdPlacementCode = 'POPUP' | 'HOME_HERO' | 'HOME_SIDEBAR' | 'SEARCH_SIDEBAR' | 'ORG_DETAIL_SIDEBAR';
 export type PaymentStatus = 'PENDING' | 'SUCCESS' | 'FAILED' | 'CANCELLED';
 
 export interface BoostPlanOffer {
@@ -29,98 +14,55 @@ export interface BoostPlanOffer {
     monthlyEquivalent: number;
 }
 
-export interface AdPlacementOffer {
-    placement: AdPlacementCode;
-    dailyRate: number;
-    visibilityLevel: number;
-}
-
-export interface AdDurationOffer {
-    days: number;
-    discountPercent: number;
-}
-
 export interface BillingCatalog {
     currency: string;
     boostPlans: BoostPlanOffer[];
-    adPlacements: AdPlacementOffer[];
-    adDurations: AdDurationOffer[];
+    adPlacements: { placement: AdPlacementCode; dailyRate: number; visibilityLevel: number }[];
+    adDurations: { days: number; discountPercent: number }[];
 }
 
-export interface CheckoutResponse {
+/** Ordre de paiement créé par le serveur. */
+export interface Checkout {
     paymentOrderId: string;
-    /** Page de paiement du fournisseur — y rediriger l'utilisateur */
+    /** Page de paiement de l'opérateur */
     redirectUrl: string | null;
     status: PaymentStatus;
     amount: number;
     currency: string;
 }
 
-export interface AdCheckoutResponse extends CheckoutResponse {
-    advertisementId: string;
-}
-
 export interface BoostSubscription {
-    id: string;
-    organizationId: string;
     billingCycle: BoostPlanCode;
-    amountPaid: number;
-    currency: string;
     status: 'PENDING' | 'ACTIVE' | 'EXPIRED' | 'FAILED' | 'CANCELLED';
-    active: boolean;
-    startedAt?: string;
-    expiresAt?: string;
+    paymentOrderId: string;
+    /** Fin de la mise en avant déjà payée ; absente si aucune n'est en cours */
+    activeUntil: string | null;
 }
 
-export const billingApi = {
-    /** Catalogue tarifaire (public). */
-    getCatalog: async (): Promise<BillingCatalog> => {
-        return get<BillingCatalog>('/public/billing/catalog');
-    },
+export interface AdDraft {
+    title: string;
+    description?: string;
+    imageUrl?: string;
+    targetUrl: string;
+    placement: AdPlacementCode;
+    days: number;
+}
 
-    // ============================
-    // Boost
-    // ============================
+export const getBillingCatalog = () => get<BillingCatalog>('/public/billing/catalog');
 
-    getBoostSubscription: async (orgId: string): Promise<BoostSubscription | null> => {
-        // 204 quand l'organisation n'a jamais souscrit
-        const data = await get<BoostSubscription | ''>(`/organizations/${orgId}/boost`);
-        return data ? (data as BoostSubscription) : null;
-    },
+/** null si l'entreprise n'a jamais acheté de Boost (réponse vide). */
+export const getBoostSubscription = async (orgId: string) =>
+    (await get<BoostSubscription | ''>(`/organizations/${orgId}/boost`)) || null;
 
-    checkoutBoost: async (
-        orgId: string,
-        params: { plan: BoostPlanCode; method: PaymentMethod; payerReference: string }
-    ): Promise<CheckoutResponse> => {
-        return post<CheckoutResponse>(`/organizations/${orgId}/boost/checkout`, params);
-    },
+export const checkoutBoost = (orgId: string, plan: BoostPlanCode, payerReference: string) =>
+    post<Checkout>(`/organizations/${orgId}/boost/checkout`, { plan, method: 'MOBILE_MONEY', payerReference });
 
-    /** Relit le statut auprès du fournisseur et active l'abonnement si le paiement a abouti. */
-    confirmBoost: async (orgId: string, paymentOrderId: string): Promise<BoostSubscription> => {
-        return post<BoostSubscription>(`/organizations/${orgId}/boost/confirm/${paymentOrderId}`, {});
-    },
+/** Fait relire l'état du paiement par le serveur, qui active le Boost s'il est payé. */
+export const confirmBoost = (orgId: string, orderId: string) =>
+    post<BoostSubscription>(`/organizations/${orgId}/boost/confirm/${orderId}`);
 
-    // ============================
-    // Publicités
-    // ============================
+export const checkoutAd = (orgId: string, draft: AdDraft, payerReference: string) =>
+    post<Checkout>(`/organizations/${orgId}/ads/checkout`, { ...draft, method: 'MOBILE_MONEY', payerReference });
 
-    checkoutAd: async (
-        orgId: string,
-        params: {
-            title: string;
-            description?: string;
-            imageUrl?: string;
-            targetUrl: string;
-            placement: AdPlacementCode;
-            days: number;
-            method: PaymentMethod;
-            payerReference: string;
-        }
-    ): Promise<AdCheckoutResponse> => {
-        return post<AdCheckoutResponse>(`/organizations/${orgId}/ads/checkout`, params);
-    },
-
-    confirmAd: async (orgId: string, paymentOrderId: string): Promise<unknown> => {
-        return post(`/organizations/${orgId}/ads/confirm/${paymentOrderId}`, {});
-    },
-};
+export const confirmAd = (orgId: string, orderId: string) =>
+    post<OrganizationAd>(`/organizations/${orgId}/ads/confirm/${orderId}`);

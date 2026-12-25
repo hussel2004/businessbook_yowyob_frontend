@@ -1,96 +1,38 @@
 'use client';
 
-import { formatDistanceToNow } from 'date-fns';
-import { fr } from 'date-fns/locale';
-import Image from 'next/image';
 import Link from 'next/link';
-import { Heart, MessageCircle, Share2, Eye, Calendar } from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
+import Image from 'next/image';
+import { useTranslations } from 'next-intl';
+import { Eye, Heart } from 'lucide-react';
 import type { Post } from '@/lib/api/public';
 import { getAssetUrl } from '@/lib/api/endpoints';
+import { useFormat } from '@/lib/hooks/use-format';
 
-interface OrgPostsProps {
-    posts: Post[];
-}
-
-export function OrgPosts({ posts }: OrgPostsProps) {
-    if (posts.length === 0) {
-        return (
-            <div className="text-center py-12 text-muted-foreground">
-                <p>Aucun article publié pour le moment.</p>
-            </div>
-        );
-    }
+export function OrgPosts({ posts }: { posts: Post[] }) {
+    const t = useTranslations('posts');
+    const f = useFormat();
+    if (posts.length === 0) return <p className="py-12 text-center text-muted-foreground">{t('none')}</p>;
 
     return (
         <div className="grid gap-6 md:grid-cols-2">
             {posts.map((post) => (
-                <div key={post.id} className="group rounded-xl border bg-card overflow-hidden hover:shadow-md transition-shadow">
-                    {/* Image */}
-                    <div className="aspect-video relative overflow-hidden bg-muted">
-                        {post.coverImageUrl ? (
-                            <Image
-                                src={getAssetUrl(post.coverImageUrl) || ''}
-                                alt={post.title}
-                                fill
-                                className="object-cover transition-transform group-hover:scale-105"
-                                unoptimized
-                            />
-                        ) : (
-                            <div className="flex items-center justify-center w-full h-full bg-muted/50">
-                                <span className="text-muted-foreground">Pas d'image</span>
-                            </div>
-                        )}
-                        <div className="absolute top-2 right-2">
-                            <Badge variant={post.status === 'published' ? 'default' : 'secondary'} className="capitalize">
-                                {post.status === 'published' ? 'Article' : post.status}
-                            </Badge>
+                <Link key={post.id} href={`/posts/${post.slug}`} className="group overflow-hidden rounded-xl border bg-card transition-shadow hover:shadow-soft">
+                    {post.coverImageUrl && (
+                        <div className="relative aspect-video overflow-hidden bg-muted">
+                            <Image src={getAssetUrl(post.coverImageUrl) || ''} alt="" fill className="object-cover transition-transform group-hover:scale-105" />
                         </div>
+                    )}
+                    <div className="space-y-2 p-4">
+                        <p className="text-xs text-muted-foreground">{f.ago(post.publishedAt ?? post.createdAt)}</p>
+                        <h3 className="line-clamp-2 text-lg font-semibold group-hover:text-primary">{post.title}</h3>
+                        <p className="line-clamp-3 text-sm text-muted-foreground">{post.excerpt || post.content}</p>
+                        <p className="flex items-center gap-4 pt-2 text-sm text-muted-foreground">
+                            <span className="flex items-center gap-1" title={t('views')}><Eye className="h-4 w-4" aria-hidden /> {post.viewsCount ?? 0}</span>
+                            <span className="flex items-center gap-1" title={t('likes')}><Heart className="h-4 w-4" aria-hidden /> {post.likesCount ?? 0}</span>
+                            <span className="ml-auto font-medium text-primary">{t('read')}</span>
+                        </p>
                     </div>
-
-                    {/* Content */}
-                    <div className="p-4 space-y-3">
-                        <div className="space-y-1">
-                            <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                                <Calendar className="h-3 w-3" />
-                                <span>
-                                    {formatDistanceToNow(new Date(post.publishedAt || post.createdAt), {
-                                        addSuffix: true,
-                                        locale: fr
-                                    })}
-                                </span>
-                            </div>
-                            <Link href={`/posts/${post.slug}`} className="block">
-                                <h3 className="font-semibold text-lg line-clamp-1 group-hover:text-primary transition-colors">
-                                    {post.title}
-                                </h3>
-                            </Link>
-                            <p className="text-sm text-muted-foreground line-clamp-2">
-                                {post.excerpt || post.content.substring(0, 100)}...
-                            </p>
-                        </div>
-
-                        {/* Footer */}
-                        <div className="flex items-center justify-between pt-3 border-t">
-                            <div className="flex items-center gap-4 text-sm text-muted-foreground">
-                                <div className="flex items-center gap-1">
-                                    <Eye className="h-4 w-4" />
-                                    <span>{post.viewsCount}</span>
-                                </div>
-                                <div className="flex items-center gap-1">
-                                    <Heart className="h-4 w-4" />
-                                    <span>{post.likesCount}</span>
-                                </div>
-                            </div>
-                            <Link
-                                href={`/posts/${post.slug}`}
-                                className="text-sm font-medium text-primary hover:underline"
-                            >
-                                Lire la suite
-                            </Link>
-                        </div>
-                    </div>
-                </div>
+                </Link>
             ))}
         </div>
     );

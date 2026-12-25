@@ -1,6 +1,9 @@
-import { get, post } from './client';
+import { del, get, post } from './client';
 import { ENDPOINTS } from './endpoints';
 import type { PageResponse } from '@/types/api';
+import type { Service } from '@/types/organization';
+import type { DayHours } from '@/lib/utils/opening-hours';
+import type { Review } from './reviews';
 
 /**
  * Category types
@@ -36,7 +39,7 @@ export async function getCategories(): Promise<Category[]> {
  * Fetch categories as tree
  */
 export async function getCategoriesTree(): Promise<CategoryTree[]> {
-    return get<CategoryTree[]>(`${ENDPOINTS.CATEGORIES.BASE}/tree`);
+    return get<CategoryTree[]>(ENDPOINTS.CATEGORIES.BASE, { tree: true });
 }
 
 /**
@@ -53,198 +56,70 @@ export async function getCategoryBySlug(slug: string): Promise<Category> {
     return get<Category>(ENDPOINTS.CATEGORIES.BY_SLUG(slug));
 }
 
-/**
- * Search Params
- */
 export interface SearchParams {
     q?: string;
-    name?: string;
-    keywords?: string[];
     category?: string;
     city?: string;
     lat?: number;
-    lng?: number;
+    lon?: number;
+    /** En kilomètres, autour du point lat/lon */
     radius?: number;
     verified?: boolean;
+    /** Seulement les entreprises qui reçoivent des demandes sur le site */
+    online?: boolean;
+    /** Seulement les entreprises mises en avant */
     featured?: boolean;
     page?: number;
     size?: number;
     sort?: string;
 }
 
-/**
- * Organization in search results
- */
+/** Entreprise telle que la rendent la recherche, les favoris et les suggestions. */
 export interface OrganizationSummary {
     id: string;
-    longName: string;
-    shortName: string;
     slug: string;
-    logoUrl?: string;
-    coverImageUrl?: string;
-    shortDescription?: string;
-    categoryId: string;
-    categoryName: string;
-    city?: string;
-    countryCode: string;
-    averageRating: number;
+    longName: string;
+    shortName?: string | null;
+    tagline?: string | null;
+    logoUrl?: string | null;
+    coverImageUrl?: string | null;
+    categoryId?: string | null;
+    categoryName?: string | null;
+    city?: string | null;
+    averageRating?: number | null;
     reviewCount: number;
     isVerified: boolean;
     isFeatured: boolean;
-    latitude?: number;
-    longitude?: number;
-    distance?: number; // Distance in km
-    categories?: string[];
-    businessSize?: 'TPE' | 'PE' | 'ME' | 'GE';
-    name: string; // Transient/Computed property often present in frontend responses or search mappings
+    /** Reçoit commandes, réservations ou demandes de devis sur le site */
+    acceptsOrders?: boolean;
 }
 
-/**
- * Agency summary for map display
- */
+/** Agence à placer sur la carte. */
 export interface AgencySummary {
     id: string;
     organizationId: string;
     organizationName: string;
     organizationSlug: string;
     name: string;
-    slug?: string;
-    agencyType: string;
     isHeadquarters: boolean;
     address?: Address;
-    logoUrl?: string;
-    coverImageUrl?: string;
-    phone?: string;
-    email?: string;
-    averageRating?: number;
-    reviewCount?: number;
-    latitude?: number;
-    longitude?: number;
-    distance?: number;
-    categoryName?: string;
+    logoUrl?: string | null;
+    city?: string | null;
+    latitude?: number | null;
+    longitude?: number | null;
+    categoryName?: string | null;
+    averageRating?: number | null;
+    reviewCount: number;
+    acceptsOrders?: boolean;
 }
 
-/**
- * Search organizations
- */
-export async function searchOrganizations(params: SearchParams): Promise<PageResponse<OrganizationSummary>> {
-    // Call the new search endpoint
-    const data = await get<any>(ENDPOINTS.ORGANIZATIONS.SEARCH, params as Record<string, unknown>);
+export const searchOrganizations = (params: SearchParams) =>
+    get<PageResponse<OrganizationSummary>>(ENDPOINTS.ORGANIZATIONS.SEARCH, params as Record<string, unknown>);
 
-    const formatData = (items: any[]) => {
-        // We still calculate distance for display if lat/lng are present, 
-        // but we assume the backend has already filtered and sorted them.
-        if (params.lat && params.lng) {
-            return items.map(org => {
-                // If org has location (from backend)
-                // Note: Backend might not return lat/lng in summary unless we add it. 
-                // OrganizationResponse has lat/lng in address via helper? 
-                // Actually OrganizationResponse doesn't have address directly, it has Contact Info.
-                // Wait, OrganizationResponse in my backend implementation (OrganizationSearchController.toResponse) 
-                // does NOT include address details or lat/lon! 
-                // I need to update OrganizationResponse or the toResponse method in backend to include Address/Lat/Lon.
-                // Otherwise frontend can't calculate distance for display.
-                // For now, if I can't change backend easily, I'll return items as is.
-                // But wait, the previous code assumed `org.location`. 
-                // My new backend returns `OrganizationResponse` which matches the structure I verified.
+export const searchAgencies = (params: SearchParams) =>
+    get<AgencySummary[]>(ENDPOINTS.AGENCIES.SEARCH, params as Record<string, unknown>);
 
-                // My backend `OrganizationResponse` (checked earlier) has `contacts` but no `address` or `location`.
-                // The `Address` is on `Agency`. 
-                // The search result should probably be an `Agency` or `Organization` with location.
-                // The user said "Proximity of an agency".
-                // If I return `Organization`, I need to know WHICH agency matched or the "best" location.
-
-                // CRITICAL MISSING PIECE: Backend Response must include Location for the frontend to show it/calc distance.
-                // I should probably update Backend `OrganizationResponse` to include `latitude`, `longitude` (of main agency or matched agency).
-                // Or I update frontend to robustly handle missing location.
-
-                return org;
-            });
-        }
-        return items;
-    };
-
-    if (Array.isArray(data)) {
-        return {
-            content: formatData(data),
-            totalElements: data.length,
-            totalPages: 1,
-            size: data.length,
-            page: params.page || 0,
-            first: true,
-            last: true,
-            empty: data.length === 0
-        };
-    } else if (data.content && Array.isArray(data.content)) {
-        return {
-            ...data,
-            content: formatData(data.content)
-        };
-    }
-
-    return data;
-}
-
-/**
- * Search agencies for map display
- */
-export async function searchAgencies(params: SearchParams): Promise<PageResponse<AgencySummary>> {
-    const data = await get<any>(ENDPOINTS.AGENCIES.SEARCH, params as Record<string, unknown>);
-
-    if (Array.isArray(data)) {
-        return {
-            content: data,
-            totalElements: data.length,
-            totalPages: 1,
-            size: data.length,
-            page: params.page || 0,
-            first: true,
-            last: true,
-            empty: data.length === 0
-        };
-    } else if (data.content && Array.isArray(data.content)) {
-        return data;
-    }
-
-    return data;
-}
-
-/**
- * Get search suggestions
- */
-export async function getSearchSuggestions(text: string): Promise<string[]> {
-    const data = await get<any>(ENDPOINTS.SEARCH.SUGGESTIONS, { text });
-    return Array.isArray(data) ? data : [];
-}
-
-/**
- * Get organizations for a category
- */
-export async function getOrganizationsByCategory(
-    categoryId: string,
-    page = 0,
-    size = 12
-): Promise<PageResponse<OrganizationSummary>> {
-    // Backend returns a plain array, not a PageResponse
-    const orgs = await get<OrganizationSummary[]>(ENDPOINTS.CATEGORIES.ORGANIZATIONS(categoryId));
-
-    // Manually paginate the results
-    const start = page * size;
-    const end = start + size;
-    const paginatedOrgs = orgs.slice(start, end);
-
-    return {
-        content: paginatedOrgs,
-        totalElements: orgs.length,
-        totalPages: Math.ceil(orgs.length / size),
-        size: size,
-        page: page,
-        first: page === 0,
-        last: end >= orgs.length,
-        empty: orgs.length === 0,
-    };
-}
-
+export const getSearchSuggestions = (text: string) => get<string[]>(ENDPOINTS.SEARCH.SUGGESTIONS, { text });
 
 /**
  * Promotion types
@@ -257,16 +132,17 @@ export interface Promotion {
     organizationLogo?: string;
     title: string;
     description?: string;
-    discountType: 'PERCENTAGE' | 'FIXED_AMOUNT' | 'BOGO' | 'FREE_ITEM' | 'OTHER';
-    discountValue?: number;
-    code?: string;
-    termsAndConditions?: string;
+    discountType?: 'percentage' | 'fixed_amount' | 'buy_x_get_y' | null;
+    discountValue?: number | null;
+    promoCode?: string | null;
+    termsConditions?: string | null;
     imageUrl?: string;
     startDate: string;
     endDate: string;
-    maxRedemptions?: number;
-    currentRedemptions: number;
-    isActive: boolean;
+    maxUses?: number | null;
+    currentUses?: number | null;
+    status: 'draft' | 'active' | 'paused' | 'expired' | 'cancelled';
+    isRedeemable?: boolean;
     createdAt: string;
 }
 
@@ -293,18 +169,24 @@ export async function getOrganizationPromotions(
 export interface Post {
     id: string;
     organizationId: string;
-    authorId: string;
     title: string;
     slug: string;
     content: string;
     excerpt?: string;
     coverImageUrl?: string;
-    status: string;
+    status: 'draft' | 'published' | 'archived';
     publishedAt?: string;
     likesCount: number;
     viewsCount: number;
+    /** Vrai si le visiteur connecté l'a aimé */
+    hasLiked?: boolean;
     createdAt: string;
 }
+
+export const getPostBySlug = (slug: string) => get<Post>(ENDPOINTS.POSTS.BY_SLUG(slug));
+
+export const setPostLiked = (id: string, liked: boolean) =>
+    liked ? post<boolean>(ENDPOINTS.POSTS.LIKE(id)) : del<boolean>(ENDPOINTS.POSTS.LIKE(id));
 
 /**
  * Fetch posts for an organization
@@ -321,7 +203,7 @@ export async function getOrganizationPosts(
  * Fetch featured promotions
  */
 export async function getFeaturedPromotions(size = 6): Promise<Promotion[]> {
-    return get<Promotion[]>(ENDPOINTS.PROMOTIONS.FEATURED, { size });
+    return get<Promotion[]>(ENDPOINTS.PROMOTIONS.FEATURED, { limit: size });
 }
 
 /**
@@ -329,38 +211,33 @@ export async function getFeaturedPromotions(size = 6): Promise<Promotion[]> {
  */
 export interface OrganizationDetail {
     id: string;
-    ownerId?: string; // Added to check for self-reviews
+    ownerId?: string;
     longName: string;
     shortName: string;
     slug: string;
-    legalName?: string;
-    registrationNumber?: string;
-    taxId?: string;
-    taxNumber?: string;
-    legalForm?: string;
-    description?: string;
-    shortDescription?: string;
     tagline?: string;
+    description?: string;
     logoUrl?: string;
     coverImageUrl?: string;
     websiteUrl?: string;
-    primaryEmail?: string;
-    primaryPhone?: string;
+    legalForm?: string;
+    registrationNumber?: string;
+    taxNumber?: string;
     yearFounded?: number;
-    employeeCount?: string;
     employeeCountRange?: string;
     annualRevenueRange?: string;
     capital?: number;
-    categoryId: string;
-    categoryName: string;
+    categoryId?: string;
+    categoryName?: string;
     averageRating: number;
     reviewCount: number;
     isVerified: boolean;
     isFeatured: boolean;
-    verificationDate?: string;
     status: string;
     keywords?: string;
-    address?: Address;
+    city?: string;
+    latitude?: number;
+    longitude?: number;
     contacts?: Contact[];
     createdAt: string;
     updatedAt: string;
@@ -414,8 +291,6 @@ export interface Agency {
     name: string;
     agencyType: string;
     address?: Address;
-    phone?: string;
-    email?: string;
     isHeadquarters: boolean;
     openingHours?: OpeningHour[];
     description?: string;
@@ -426,12 +301,7 @@ export interface Agency {
 
 export type Organization = OrganizationDetail;
 
-export interface OpeningHour {
-    dayOfWeek: number;
-    opensAt: string | number[];
-    closesAt: string | number[];
-    isClosed: boolean;
-}
+export type OpeningHour = DayHours;
 
 /**
  * Fetch agencies for an organization
@@ -440,19 +310,7 @@ export async function getOrganizationAgencies(orgId: string): Promise<Agency[]> 
     return get<Agency[]>(ENDPOINTS.ORGANIZATIONS.AGENCIES(orgId));
 }
 
-/**
- * Service
- */
-export interface Service {
-    id: string;
-    name: string;
-    description?: string;
-    price?: number;
-    currency?: string;
-    duration?: number;
-    imageUrl?: string;
-    isActive: boolean;
-}
+export type { Service } from '@/types/organization';
 
 /**
  * Fetch services for an organization
@@ -474,10 +332,6 @@ export interface MediaItem {
     altText?: string;
     displayOrder: number;
     isCover: boolean;
-    // Compatibility aliases for existing code
-    type?: string;
-    url?: string;
-    title?: string;
 }
 
 /**
@@ -487,26 +341,7 @@ export async function getOrganizationGallery(orgId: string): Promise<MediaItem[]
     return get<MediaItem[]>(ENDPOINTS.ORGANIZATIONS.GALLERY(orgId));
 }
 
-/**
- * Review
- */
-export interface Review {
-    id: string;
-    organizationId: string;
-    actorId: string;
-    actorName: string;
-    actorAvatar?: string;
-    rating: number;
-    title?: string;
-    content?: string;
-    visitDate?: string;
-    helpfulCount: number;
-    unhelpfulCount: number;
-    responseContent?: string;
-    responseDate?: string;
-    isVerifiedPurchase: boolean;
-    createdAt: string;
-}
+export type { Review } from './reviews';
 
 export interface RatingSummary {
     averageRating: number;
@@ -532,9 +367,6 @@ export async function getOrganizationReviews(
             totalPages: 1,
             size: data.length,
             page: page,
-            first: true,
-            last: true,
-            empty: data.length === 0
         };
     }
 
@@ -546,7 +378,12 @@ export async function getOrganizationReviews(
  * Fetch rating summary for an organization
  */
 export async function getOrganizationRatingSummary(orgId: string): Promise<RatingSummary> {
-    return get<RatingSummary>(ENDPOINTS.ORGANIZATIONS.RATING_SUMMARY(orgId));
+    const stats = await get<Record<string, number>>(ENDPOINTS.ORGANIZATIONS.RATING_SUMMARY(orgId));
+    return {
+        averageRating: stats.averageRating ?? 0,
+        totalReviews: stats.totalRatings ?? 0,
+        distribution: Object.fromEntries([1, 2, 3, 4, 5].map((star) => [star, stats[`rating${star}Count`] ?? 0])),
+    };
 }
 
 /**
@@ -556,7 +393,7 @@ export interface InquiryRequest {
     name: string;
     email: string;
     phone?: string;
-    subject: string;
+    subject?: string;
     message: string;
 }
 
@@ -575,7 +412,6 @@ export async function addFavorite(organizationId: string): Promise<{ id: string 
 }
 
 export async function removeFavorite(organizationId: string): Promise<void> {
-    const { del } = await import('./client');
     // Using parameter-based deletion endpoint
     return del(`${ENDPOINTS.FAVORITES.BASE}?type=ORGANIZATION&id=${organizationId}`);
 }

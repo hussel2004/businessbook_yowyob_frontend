@@ -1,33 +1,25 @@
-import { defineConfig, devices } from '@playwright/test';
+import { defineConfig } from '@playwright/test';
 
+/**
+ * Parcours complets dans un vrai navigateur, sur la plateforme lancée en local
+ * (site, les deux backends et le faux kernel). Voir docs/02-tests.md.
+ */
 export default defineConfig({
     testDir: './e2e',
-    fullyParallel: true,
+    outputDir: './test-results',
+    workers: 1,
+    timeout: 90_000,
+    expect: { timeout: 15_000 },
     forbidOnly: !!process.env.CI,
-    retries: process.env.CI ? 2 : 0,
-    workers: process.env.CI ? 1 : undefined,
-    reporter: 'html',
+    reporter: 'list',
     use: {
-        baseURL: 'http://localhost:3000',
-        trace: 'on-first-retry',
-    },
-    projects: [
-        {
-            name: 'chromium',
-            use: { ...devices['Desktop Chrome'] },
-        },
-        {
-            name: 'firefox',
-            use: { ...devices['Desktop Firefox'] },
-        },
-        {
-            name: 'webkit',
-            use: { ...devices['Desktop Safari'] },
-        },
-    ],
-    webServer: {
-        command: 'npm run dev',
-        url: 'http://localhost:3000',
-        reuseExistingServer: !process.env.CI,
+        baseURL: process.env.E2E_SITE ?? 'http://localhost:3000',
+        // Un navigateur déjà installé : rien à télécharger. Ailleurs : E2E_BROWSER=chrome
+        channel: process.env.E2E_BROWSER ?? 'msedge',
+        locale: 'fr-FR',
+        timezoneId: 'Africa/Douala',
+        viewport: { width: 1366, height: 820 },
+        screenshot: 'only-on-failure',
+        trace: 'retain-on-failure',
     },
 });

@@ -8,16 +8,19 @@ import type {
     Organization,
     Agency,
     OpeningHour,
-    OrganizationMedia,
-    Post,
-    Promotion,
     VerificationDocument,
     Service,
+    ContactInfo,
+    AwardInput,
     CreateAgencyInput,
-    CreatePostInput,
-    CreatePromotionInput,
-    CreateVerificationInput,
+    CreateContactInput,
+    PostInput,
+    PromotionInput,
+    VerificationInput,
 } from '@/types/organization';
+import type { PageResponse } from '@/types/api';
+import type { Award, MediaItem, Post, Promotion } from './public';
+import { ENDPOINTS } from './endpoints';
 
 // ============================================
 // Organizations
@@ -27,12 +30,30 @@ export async function getMyOrganizations(): Promise<Organization[]> {
     return get<Organization[]>('/organizations/my');
 }
 
-export async function getOrganization(id: string): Promise<Organization> {
-    return get<Organization>(`/organizations/${id}`);
+/** Ce que le formulaire d'entreprise envoie ; un champ absent garde sa valeur. */
+export type OrganizationInput = Partial<Pick<Organization,
+    'longName' | 'shortName' | 'tagline' | 'description' | 'categoryId' | 'logoUrl' | 'coverImageUrl' | 'legalForm' | 'registrationNumber'
+    | 'taxNumber' | 'yearFounded' | 'employeeCountRange' | 'annualRevenueRange' | 'capital' | 'websiteUrl' | 'keywords'
+>> & { contacts?: CreateContactInput[] };
+
+export async function createOrganization(data: OrganizationInput): Promise<Organization> {
+    return post<Organization>('/organizations', data);
 }
 
-export async function updateOrganization(id: string, data: Partial<Organization>): Promise<Organization> {
+export async function updateOrganization(id: string, data: OrganizationInput): Promise<Organization> {
     return put<Organization>(`/organizations/${id}`, data);
+}
+
+export async function deleteOrganization(id: string): Promise<void> {
+    return del(`/organizations/${id}`);
+}
+
+// ============================================
+// Contacts
+// ============================================
+
+export async function getContacts(organizationId: string): Promise<ContactInfo[]> {
+    return get<ContactInfo[]>(`/organizations/${organizationId}/contacts`);
 }
 
 // ============================================
@@ -41,10 +62,6 @@ export async function updateOrganization(id: string, data: Partial<Organization>
 
 export async function getAgencies(organizationId: string): Promise<Agency[]> {
     return get<Agency[]>(`/organizations/${organizationId}/agencies`);
-}
-
-export async function getAgency(agencyId: string): Promise<Agency> {
-    return get<Agency>(`/organizations/agencies/${agencyId}`);
 }
 
 export async function createAgency(organizationId: string, data: CreateAgencyInput): Promise<Agency> {
@@ -63,105 +80,59 @@ export async function deleteAgency(agencyId: string): Promise<void> {
 // Opening Hours
 // ============================================
 
-export async function getOpeningHours(agencyId: string): Promise<OpeningHour[]> {
-    return get<OpeningHour[]>(`/organizations/agencies/${agencyId}/hours`);
-}
-
 export async function setOpeningHours(agencyId: string, hours: OpeningHour[]): Promise<OpeningHour[]> {
     return put<OpeningHour[]>(`/organizations/agencies/${agencyId}/hours`, hours);
 }
 
 // ============================================
-// Media / Gallery
+// Photos
 // ============================================
 
-export async function getOrganizationGallery(organizationId: string): Promise<OrganizationMedia[]> {
-    return get<OrganizationMedia[]>(`/organizations/${organizationId}/gallery`);
-}
+export const uploadPhoto = (organizationId: string, file: File) =>
+    upload<MediaItem>(ENDPOINTS.ORGANIZATIONS.MEDIA(organizationId), file);
 
-export async function uploadMedia(organizationId: string, file: File, metadata?: Partial<OrganizationMedia>): Promise<OrganizationMedia> {
-    return upload<OrganizationMedia>(`/organizations/${organizationId}/media`, file, metadata);
-}
+export const updatePhoto = (id: string, data: { caption: string }) => put<MediaItem>(`/media/${id}`, data);
 
-export async function updateMedia(mediaId: string, data: Partial<OrganizationMedia>): Promise<OrganizationMedia> {
-    return put<OrganizationMedia>(`/media/${mediaId}`, data);
-}
+export const reorderPhotos = (organizationId: string, ids: string[]) =>
+    post<void>(`/media/reorder?type=organization&ownerId=${organizationId}`, ids);
 
-export async function setMediaAsCover(mediaId: string): Promise<OrganizationMedia> {
-    return post<OrganizationMedia>(`/media/${mediaId}/cover`);
-}
-
-export async function reorderMedia(type: string, ownerId: string, mediaIds: string[]): Promise<void> {
-    return post(`/media/reorder?type=${type}&ownerId=${ownerId}`, { mediaIds });
-}
-
-export async function deleteMedia(mediaId: string): Promise<void> {
-    return del(`/media/${mediaId}`);
-}
+export const deletePhoto = (id: string) => del(`/media/${id}`);
 
 // ============================================
-// Posts
+// Articles
 // ============================================
 
-export async function getOrganizationPosts(organizationId: string, params?: { status?: string; page?: number; size?: number }): Promise<{ content: Post[]; totalElements: number; totalPages: number }> {
-    return get(`/organizations/${organizationId}/posts`, params);
-}
+/** Pour l'entreprise : brouillons et archives compris. */
+export const getManagedPosts = (organizationId: string, params: { status?: Post['status']; page: number; size: number }) =>
+    get<PageResponse<Post>>(ENDPOINTS.ORGANIZATIONS.POSTS(organizationId), params);
 
-export async function getPost(postId: string): Promise<Post> {
-    return get<Post>(`/posts/${postId}`);
-}
-
-export async function createPost(organizationId: string, data: CreatePostInput): Promise<Post> {
-    return post<Post>(`/organizations/${organizationId}/posts`, data);
-}
-
-export async function updatePost(postId: string, data: Partial<CreatePostInput>): Promise<Post> {
-    return put<Post>(`/posts/${postId}`, data);
-}
-
-export async function publishPost(postId: string): Promise<Post> {
-    return post<Post>(`/posts/${postId}/publish`);
-}
-
-export async function archivePost(postId: string): Promise<Post> {
-    return post<Post>(`/posts/${postId}/archive`);
-}
-
-export async function deletePost(postId: string): Promise<void> {
-    return del(`/posts/${postId}`);
-}
+export const createPost = (organizationId: string, data: PostInput) => post<Post>(ENDPOINTS.ORGANIZATIONS.POSTS(organizationId), data);
+export const updatePost = (id: string, data: PostInput) => put<Post>(`/posts/${id}`, data);
+export const publishPost = (id: string) => post<Post>(`/posts/${id}/publish`);
+export const archivePost = (id: string) => post<Post>(`/posts/${id}/archive`);
+export const deletePost = (id: string) => del(`/posts/${id}`);
 
 // ============================================
 // Promotions
 // ============================================
 
-export async function getOrganizationPromotions(organizationId: string, params?: { page?: number; size?: number }): Promise<{ content: Promotion[]; totalElements: number; totalPages: number }> {
-    return get(`/organizations/${organizationId}/promotions`, params);
-}
+export const createPromotion = (organizationId: string, data: PromotionInput) =>
+    post<Promotion>(ENDPOINTS.ORGANIZATIONS.PROMOTIONS(organizationId), data);
+export const updatePromotion = (id: string, data: PromotionInput) => put<Promotion>(`/promotions/${id}`, data);
+export const activatePromotion = (id: string) => post<Promotion>(`/promotions/${id}/activate`);
+export const pausePromotion = (id: string) => post<Promotion>(`/promotions/${id}/pause`);
+/** Un client vient d'en profiter. */
+export const countPromotionUse = (id: string) => post<Promotion>(`/promotions/${id}/redeem`);
+export const deletePromotion = (id: string) => del(`/promotions/${id}`);
 
-export async function getPromotion(promotionId: string): Promise<Promotion> {
-    return get<Promotion>(`/promotions/${promotionId}`);
-}
+// ============================================
+// Distinctions
+// ============================================
 
-export async function createPromotion(organizationId: string, data: CreatePromotionInput): Promise<Promotion> {
-    return post<Promotion>(`/organizations/${organizationId}/promotions`, data);
-}
-
-export async function updatePromotion(promotionId: string, data: Partial<CreatePromotionInput>): Promise<Promotion> {
-    return put<Promotion>(`/promotions/${promotionId}`, data);
-}
-
-export async function activatePromotion(promotionId: string): Promise<Promotion> {
-    return post<Promotion>(`/promotions/${promotionId}/activate`);
-}
-
-export async function pausePromotion(promotionId: string): Promise<Promotion> {
-    return post<Promotion>(`/promotions/${promotionId}/pause`);
-}
-
-export async function deletePromotion(promotionId: string): Promise<void> {
-    return del(`/promotions/${promotionId}`);
-}
+export const createAward = (organizationId: string, data: AwardInput) => post<Award>(ENDPOINTS.ORGANIZATIONS.AWARDS(organizationId), data);
+export const updateAward = (organizationId: string, id: string, data: AwardInput) =>
+    put<Award>(`${ENDPOINTS.ORGANIZATIONS.AWARDS(organizationId)}/${id}`, data);
+export const deleteAward = (organizationId: string, id: string) => del(`${ENDPOINTS.ORGANIZATIONS.AWARDS(organizationId)}/${id}`);
 
 // ============================================
 // Services
@@ -184,21 +155,16 @@ export async function deleteService(serviceId: string): Promise<void> {
 }
 
 // ============================================
-// Verification
+// Vérification
 // ============================================
 
-export async function getVerificationDocuments(organizationId: string): Promise<VerificationDocument[]> {
-    return get<VerificationDocument[]>(`/organizations/${organizationId}/verification`);
-}
+export const getVerificationDocuments = (organizationId: string) =>
+    get<VerificationDocument[]>(ENDPOINTS.ORGANIZATIONS.VERIFICATION(organizationId));
 
-export async function submitVerificationDocument(organizationId: string, data: CreateVerificationInput): Promise<VerificationDocument> {
-    return post<VerificationDocument>(`/organizations/${organizationId}/verification`, data);
-}
+/** Dépose une pièce que seules l'entreprise et l'administration pourront lire. */
+export const uploadVerificationFile = (file: File) => upload<{ url: string }>('/uploads/verification', file);
 
-export async function deleteVerificationDocument(documentId: string): Promise<void> {
-    return del(`/verification/${documentId}`);
-}
+export const submitVerificationDocument = (organizationId: string, data: VerificationInput) =>
+    post<VerificationDocument>(ENDPOINTS.ORGANIZATIONS.VERIFICATION(organizationId), data);
 
-export async function checkOrganizationVerified(organizationId: string): Promise<{ verified: boolean }> {
-    return get<{ verified: boolean }>(`/organizations/${organizationId}/verified`);
-}
+export const deleteVerificationDocument = (id: string) => del(`/verification/${id}`);

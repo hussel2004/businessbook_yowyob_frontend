@@ -1,30 +1,24 @@
 'use client';
 
 import Image from 'next/image';
+import { useTranslations } from 'next-intl';
 import { Award as AwardIcon, Calendar } from 'lucide-react';
-
-interface Award {
-    id: string;
-    organizationId: string;
-    name: string;
-    year?: number;
-    description?: string;
-    imageUrl?: string;
-    displayOrder: number;
-}
+import { getAssetUrl } from '@/lib/api/endpoints';
+import type { Award } from '@/lib/api/public';
 
 interface OrgAwardsProps {
     awards: Award[];
 }
 
 export function OrgAwards({ awards }: OrgAwardsProps) {
+    const t = useTranslations('business');
     if (awards.length === 0) return null;
 
     return (
         <div className="space-y-4">
             <h3 className="text-lg font-semibold flex items-center gap-2">
                 <AwardIcon className="h-5 w-5 text-amber-500" />
-                Récompenses & Distinctions
+                {t('awards')}
             </h3>
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 {awards.map((award) => (
@@ -36,8 +30,8 @@ export function OrgAwards({ awards }: OrgAwardsProps) {
                         {award.imageUrl && (
                             <div className="aspect-video relative bg-muted">
                                 <Image
-                                    src={award.imageUrl}
-                                    alt={award.name}
+                                    src={getAssetUrl(award.imageUrl) || ''}
+                                    alt=""
                                     fill
                                     className="object-cover group-hover:scale-105 transition-transform duration-300"
                                 />

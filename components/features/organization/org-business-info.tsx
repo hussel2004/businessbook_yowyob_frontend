@@ -1,6 +1,8 @@
 'use client';
 
+import { useTranslations } from 'next-intl';
 import { Users, Wallet } from 'lucide-react';
+import { useFormat } from '@/lib/hooks/use-format';
 import {
     Accordion,
     AccordionContent,
@@ -17,6 +19,8 @@ interface OrgBusinessInfoProps {
 }
 
 export function OrgBusinessInfo({ organization }: OrgBusinessInfoProps) {
+    const t = useTranslations('business');
+    const f = useFormat();
     const hasBusinessInfo = organization.employeeCountRange || organization.annualRevenueRange || organization.capital;
 
     if (!hasBusinessInfo) return null;
@@ -24,20 +28,18 @@ export function OrgBusinessInfo({ organization }: OrgBusinessInfoProps) {
     const infoItems = [
         {
             icon: Users,
-            label: "Nombre d'employés",
+            label: t('employees'),
             value: organization.employeeCountRange,
         },
         {
             icon: Wallet,
-            label: "Chiffre d'affaires",
+            label: t('revenue'),
             value: organization.annualRevenueRange,
         },
         {
             icon: Wallet,
-            label: 'Capital social',
-            value: organization.capital
-                ? `${organization.capital.toLocaleString()} FCFA`
-                : undefined,
+            label: t('capital'),
+            value: organization.capital ? f.money(organization.capital) : undefined,
         },
     ].filter(item => item.value);
 
@@ -47,7 +49,7 @@ export function OrgBusinessInfo({ organization }: OrgBusinessInfoProps) {
         <Accordion type="single" collapsible className="w-full">
             <AccordionItem value="business-info" className="border rounded-lg px-4">
                 <AccordionTrigger className="text-lg font-semibold hover:no-underline">
-                    Informations Commerciales
+                    {t('businessInfo')}
                 </AccordionTrigger>
                 <AccordionContent>
                     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 pb-2">

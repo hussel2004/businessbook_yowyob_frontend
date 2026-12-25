@@ -1,325 +1,125 @@
 'use client';
 
-import { useState } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
+import { useMutation } from '@tanstack/react-query';
+import { useTranslations } from 'next-intl';
 import { useForm } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
-import { Eye, EyeOff, Mail, Lock, User, Check, X } from 'lucide-react';
+import { MailCheck } from 'lucide-react';
 
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Checkbox } from '@/components/ui/checkbox';
 import { Alert, AlertDescription } from '@/components/ui/alert';
-import { Progress } from '@/components/ui/progress';
-import { registerSchema, type RegisterFormData, getPasswordStrength } from '@/lib/validations/auth';
-import { useAuth } from '@/lib/auth/hooks';
-import { ApiException } from '@/lib/api/client';
-import { cn } from '@/lib/utils/cn';
+import { Button, buttonVariants } from '@/components/ui/button';
+import { Field } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
+import { signUp, type SignUpInput } from '@/lib/api/auth';
+import { ApiException, errorMessage } from '@/lib/api/client';
+import { isEmail, isStrongPassword, isUsername } from '@/lib/utils/account';
+import { AuthHeading } from './auth-heading';
+import { PasswordInput, PasswordRules } from './password-input';
+
+const PURPOSES = ['VISITOR', 'BUSINESS'] as const;
 
 export function RegisterForm() {
-    const { register: registerUser, isRegistering } = useAuth();
-    const [showPassword, setShowPassword] = useState(false);
-    const [showConfirmPassword, setShowConfirmPassword] = useState(false);
-    const [error, setError] = useState<string | null>(null);
-    const [passwordValue, setPasswordValue] = useState('');
-    const [verificationSent, setVerificationSent] = useState(false);
-    const [registeredEmail, setRegisteredEmail] = useState('');
-
-    const {
-        register,
-        handleSubmit,
-        formState: { errors },
-        watch,
-        setValue,
-    } = useForm<RegisterFormData>({
-        resolver: zodResolver(registerSchema),
+    const t = useTranslations('auth');
+    const tCommon = useTranslations('common');
+    const redirect = useSearchParams().get('redirect');
+    const signInHref = redirect ? `/login?redirect=${encodeURIComponent(redirect)}` : '/login';
+    const { register, handleSubmit, watch, formState: { errors } } = useForm<SignUpInput & { terms: boolean }>({
         defaultValues: {
-            email: '',
-            username: '',
-            password: '',
-            confirmPassword: '',
-            firstName: '',
-            lastName: '',
-            accountType: 'VISITOR',
-            acceptTerms: false,
+            email: '', username: '', password: '', firstName: '', lastName: '', terms: false,
+            accountType: redirect === '/organizations/create' ? 'BUSINESS' : 'VISITOR',
         },
     });
-
-    const watchPassword = watch('password');
-    const passwordStrength = getPasswordStrength(watchPassword || '');
-
-    const passwordRequirements = [
-        { label: '10 caractères minimum', met: (watchPassword?.length || 0) >= 10 },
-        { label: 'Une majuscule', met: /[A-Z]/.test(watchPassword || '') },
-        { label: 'Une minuscule', met: /[a-z]/.test(watchPassword || '') },
-        { label: 'Un chiffre', met: /[0-9]/.test(watchPassword || '') },
-        { label: 'Un caractère spécial', met: /[^A-Za-z0-9]/.test(watchPassword || '') },
-    ];
-
-    const onSubmit = async (data: RegisterFormData) => {
-        setError(null);
-        try {
-            await registerUser({
-                email: data.email,
-                username: data.username,
-                password: data.password,
-                firstName: data.firstName,
-                lastName: data.lastName,
-                accountType: data.accountType,
-            });
-            setRegisteredEmail(data.email);
-            setVerificationSent(true);
-        } catch (err) {
-            if (err instanceof ApiException) {
-                setError(err.message);
-            } else {
-                setError('Une erreur est survenue. Veuillez réessayer.');
-            }
-        }
+    const create = useMutation({
+        mutationFn: ({ terms: _, ...input }: SignUpInput & { terms: boolean }) => signUp({
+            ...input,
+            email: input.email.trim(), username: input.username.trim(), firstName: input.firstName.trim(), lastName: input.lastName.trim(),
+        }),
+    });
+    const strong = (chunks: React.ReactNode) => <strong className="font-medium text-foreground">{chunks}</strong>;
+    const link = (href: string) => function TextLink(chunks: React.ReactNode) {
+        return <Link href={href} target="_blank" className="font-medium text-primary hover:underline">{chunks}</Link>;
     };
 
-    if (verificationSent) {
+    if (create.isSuccess) {
         return (
-            <div className="space-y-4 text-center">
-                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-green-100">
-                    <Check className="h-6 w-6 text-green-600" />
-                </div>
-                <div className="space-y-2">
-                    <h3 className="text-lg font-semibold">Compte créé avec succès !</h3>
-                    <p className="text-sm text-muted-foreground">
-                        Un email de vérification a été envoyé à{' '}
-                        <span className="font-medium text-foreground">{registeredEmail}</span>.
-                    </p>
-                    <p className="text-sm text-muted-foreground">
-                        Vérifiez votre boîte mail et cliquez sur le lien pour activer votre compte.
-                    </p>
-                </div>
-                <Link href="/login" className="inline-block text-sm text-primary font-medium hover:underline">
-                    Retour à la connexion
-                </Link>
-            </div>
+            <>
+                <AuthHeading icon={MailCheck} title={t('confirmTitle')}>
+                    <p>{t.rich('confirmText', { email: create.variables.email.trim(), b: strong })}</p>
+                </AuthHeading>
+                <Link href={signInHref} className={buttonVariants({ fullWidth: true })}>{tCommon('signIn')}</Link>
+                <p className="mt-4 text-center text-sm text-muted-foreground">
+                    {t('nothingReceived')}{' '}
+                    <Link href="/resend-verification" className="font-medium text-primary hover:underline">{t('resendTitle')}</Link>
+                </p>
+            </>
         );
     }
 
+    const purpose = watch('accountType');
     return (
-        <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
-            {error && (
-                <Alert variant="error">
-                    <AlertDescription>{error}</AlertDescription>
-                </Alert>
-            )}
-
-            <div className="space-y-3">
-                <Label>Type de compte</Label>
-                <div className="grid grid-cols-2 gap-4">
-                    <div
-                        className={cn(
-                            "cursor-pointer rounded-lg border-2 p-4 transition-all hover:bg-muted/50",
-                            watch('accountType') === 'VISITOR'
-                                ? "border-primary bg-primary/5 ring-2 ring-primary/20"
-                                : "border-muted-foreground/20 hover:border-primary/50"
-                        )}
-                        onClick={() => setValue('accountType', 'VISITOR')}
-                    >
-                        <div className="font-semibold">Visiteur</div>
-                        <p className="text-xs text-muted-foreground mt-1">
-                            Pour découvrir et noter des entreprises
-                        </p>
-                    </div>
-                    <div
-                        className={cn(
-                            "cursor-pointer rounded-lg border-2 p-4 transition-all hover:bg-muted/50",
-                            watch('accountType') === 'BUSINESS'
-                                ? "border-primary bg-primary/5 ring-2 ring-primary/20"
-                                : "border-muted-foreground/20 hover:border-primary/50"
-                        )}
-                        onClick={() => setValue('accountType', 'BUSINESS')}
-                    >
-                        <div className="font-semibold">Professionnel</div>
-                        <p className="text-xs text-muted-foreground mt-1">
-                            Pour inscrire et gérer votre entreprise
-                        </p>
-                    </div>
-                </div>
-                {errors.accountType && (
-                    <p className="text-sm text-destructive">{errors.accountType.message}</p>
+        <>
+            <AuthHeading title={tCommon('createAccount')} />
+            <form onSubmit={handleSubmit((values) => create.mutate(values))} className="space-y-5" noValidate>
+                {create.error && (
+                    <Alert variant="error">
+                        <AlertDescription>
+                            {create.error instanceof ApiException && create.error.status === 409 ? t('alreadyUsed') : errorMessage(create.error, tCommon('error'))}
+                        </AlertDescription>
+                    </Alert>
                 )}
-            </div>
-
-            <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-2">
-                    <Label htmlFor="firstName">Prénom</Label>
-                    <div className="relative">
-                        <User className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                        <Input
-                            id="firstName"
-                            placeholder="Jean"
-                            className="pl-10"
-                            {...register('firstName')}
-                        />
+                <fieldset>
+                    <legend className="mb-2 text-sm font-medium">{t('purpose')}</legend>
+                    <div className="space-y-2">
+                        {PURPOSES.map((value) => (
+                            <label key={value} className={`flex cursor-pointer items-start gap-3 rounded-lg border p-3 transition-colors hover:bg-accent ${purpose === value ? 'border-primary bg-primary/5' : ''}`}>
+                                <input type="radio" value={value} className="mt-1 h-4 w-4 accent-primary" {...register('accountType')} />
+                                <span>
+                                    <span className="block text-sm font-medium">{t(`purposes.${value}.name`)}</span>
+                                    <span className="block text-sm text-muted-foreground">{t(`purposes.${value}.text`)}</span>
+                                </span>
+                            </label>
+                        ))}
                     </div>
-                    {errors.firstName && (
-                        <p className="text-sm text-destructive">{errors.firstName.message}</p>
-                    )}
+                </fieldset>
+                <div className="grid gap-5 sm:grid-cols-2">
+                    <Field id="firstName" label={t('firstName')} error={errors.firstName?.message}>
+                        <Input id="firstName" autoComplete="given-name" maxLength={50} {...register('firstName', { validate: (v) => v.trim().length > 1 || t('firstNameRequired') })} />
+                    </Field>
+                    <Field id="lastName" label={t('lastName')} error={errors.lastName?.message}>
+                        <Input id="lastName" autoComplete="family-name" maxLength={50} {...register('lastName', { validate: (v) => v.trim().length > 1 || t('lastNameRequired') })} />
+                    </Field>
                 </div>
-
-                <div className="space-y-2">
-                    <Label htmlFor="lastName">Nom</Label>
-                    <Input
-                        id="lastName"
-                        placeholder="Dupont"
-                        {...register('lastName')}
-                    />
-                    {errors.lastName && (
-                        <p className="text-sm text-destructive">{errors.lastName.message}</p>
-                    )}
-                </div>
-            </div>
-
-            <div className="space-y-2">
-                <Label htmlFor="email">Email</Label>
-                <div className="relative">
-                    <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                    <Input
-                        id="email"
-                        type="email"
-                        placeholder="votre@email.com"
-                        className="pl-10"
-                        {...register('email')}
-                    />
-                </div>
-                {errors.email && (
-                    <p className="text-sm text-destructive">{errors.email.message}</p>
-                )}
-            </div>
-
-            <div className="space-y-2">
-                <Label htmlFor="username">Nom d'utilisateur</Label>
-                <div className="relative">
-                    <User className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                <Field id="email" label={t('email')} error={errors.email?.message}>
+                    <Input id="email" type="email" autoComplete="email" {...register('email', { validate: (v) => isEmail(v) || t('emailInvalid') })} />
+                </Field>
+                <Field id="username" label={t('username')} hint={t('usernameHint')} error={errors.username?.message}>
                     <Input
                         id="username"
-                        placeholder="jeandupont"
-                        className="pl-10"
-                        {...register('username')}
+                        autoComplete="off"
+                        autoCapitalize="none"
+                        spellCheck={false}
+                        maxLength={32}
+                        {...register('username', { validate: (v) => isUsername(v) || t('usernameInvalid') })}
                     />
+                </Field>
+                <Field id="password" label={t('password')} error={errors.password?.message}>
+                    <PasswordInput id="password" autoComplete="new-password" maxLength={100} {...register('password', { validate: (v) => isStrongPassword(v) || t('passwordWeak') })} />
+                    <PasswordRules value={watch('password')} />
+                </Field>
+                <div>
+                    <label className="flex items-start gap-3 text-sm">
+                        <input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0 accent-primary" {...register('terms', { validate: (v) => v || t('termsRequired') })} />
+                        <span>{t.rich('terms', { terms: link('/terms'), privacy: link('/privacy') })}</span>
+                    </label>
+                    {errors.terms && <p className="mt-2 text-sm text-destructive" role="alert">{errors.terms.message}</p>}
                 </div>
-                {errors.username && (
-                    <p className="text-sm text-destructive">{errors.username.message}</p>
-                )}
-            </div>
-
-            <div className="space-y-2">
-                <Label htmlFor="password">Mot de passe</Label>
-                <div className="relative">
-                    <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                    <Input
-                        id="password"
-                        type={showPassword ? 'text' : 'password'}
-                        placeholder="••••••••"
-                        className="pl-10 pr-10"
-                        {...register('password')}
-                    />
-                    <button
-                        type="button"
-                        onClick={() => setShowPassword(!showPassword)}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-                    >
-                        {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                    </button>
-                </div>
-                {errors.password && (
-                    <p className="text-sm text-destructive">{errors.password.message}</p>
-                )}
-
-                {/* Password strength indicator */}
-                {watchPassword && (
-                    <div className="space-y-2 mt-2">
-                        <div className="flex items-center gap-2">
-                            <Progress
-                                value={(passwordStrength.score / 6) * 100}
-                                className="h-1.5 flex-1"
-                            />
-                            <span className="text-xs font-medium">{passwordStrength.label}</span>
-                        </div>
-                        <div className="grid grid-cols-2 gap-1">
-                            {passwordRequirements.map((req, idx) => (
-                                <div key={idx} className="flex items-center gap-1.5 text-xs">
-                                    {req.met ? (
-                                        <Check className="h-3 w-3 text-green-500" />
-                                    ) : (
-                                        <X className="h-3 w-3 text-muted-foreground" />
-                                    )}
-                                    <span className={cn(
-                                        req.met ? 'text-green-600' : 'text-muted-foreground'
-                                    )}>
-                                        {req.label}
-                                    </span>
-                                </div>
-                            ))}
-                        </div>
-                    </div>
-                )}
-            </div>
-
-            <div className="space-y-2">
-                <Label htmlFor="confirmPassword">Confirmer le mot de passe</Label>
-                <div className="relative">
-                    <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                    <Input
-                        id="confirmPassword"
-                        type={showConfirmPassword ? 'text' : 'password'}
-                        placeholder="••••••••"
-                        className="pl-10 pr-10"
-                        {...register('confirmPassword')}
-                    />
-                    <button
-                        type="button"
-                        onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-                    >
-                        {showConfirmPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                    </button>
-                </div>
-                {errors.confirmPassword && (
-                    <p className="text-sm text-destructive">{errors.confirmPassword.message}</p>
-                )}
-            </div>
-
-            <div className="space-y-2">
-                <Checkbox
-                    id="acceptTerms"
-                    label={
-                        <span>
-                            J'accepte les{' '}
-                            <Link href="/terms" className="text-primary hover:underline">
-                                conditions d'utilisation
-                            </Link>{' '}
-                            et la{' '}
-                            <Link href="/privacy" className="text-primary hover:underline">
-                                politique de confidentialité
-                            </Link>
-                        </span>
-                    }
-                    {...register('acceptTerms')}
-                    onChange={(e) => setValue('acceptTerms', e.target.checked)}
-                />
-                {errors.acceptTerms && (
-                    <p className="text-sm text-destructive">{errors.acceptTerms.message}</p>
-                )}
-            </div>
-
-            <Button type="submit" fullWidth isLoading={isRegistering}>
-                {isRegistering ? 'Inscription...' : 'Créer mon compte'}
-            </Button>
-
-            <p className="text-center text-sm text-muted-foreground">
-                Déjà un compte ?{' '}
-                <Link href="/login" className="text-primary font-medium hover:underline">
-                    Connectez-vous
-                </Link>
-            </p>
-        </form>
+                <Button type="submit" fullWidth isLoading={create.isPending}>{tCommon('createAccount')}</Button>
+                <p className="text-center text-sm text-muted-foreground">
+                    {t('haveAccount')}{' '}
+                    <Link href={signInHref} className="font-medium text-primary hover:underline">{tCommon('signIn')}</Link>
+                </p>
+            </form>
+        </>
     );
 }

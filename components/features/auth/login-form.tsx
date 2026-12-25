@@ -1,181 +1,136 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useTranslations } from 'next-intl';
 import { useForm } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
-import { Eye, EyeOff, Mail, Lock, Loader2 } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { Alert, AlertDescription } from '@/components/ui/alert';
-import { loginSchema, type LoginFormData } from '@/lib/validations/auth';
+import { Button } from '@/components/ui/button';
+import { Field } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
+import { findAccounts, openSession } from '@/lib/api/auth';
+import { ApiException, errorMessage } from '@/lib/api/client';
 import { useAuthStore } from '@/lib/auth/auth-store';
-import { ApiException } from '@/lib/api/client';
-import { discoverContexts, selectContext, getCurrentUser } from '@/lib/api/auth';
-import { ContextSelector } from './context-selector';
-import type { KernelContext } from '@/types/user';
+import { isEmail } from '@/lib/utils/account';
+import { safeRedirect } from '@/lib/utils/links';
+import type { KernelAccount, SignInAccounts } from '@/types/user';
+import { AuthHeading } from './auth-heading';
+import { PasswordInput } from './password-input';
 
-type Step = 'credentials' | 'select-context';
-
-interface PendingSelection {
-    selectionToken: string;
-    contexts: KernelContext[];
-}
-
+/** Connexion : adresse et mot de passe, puis le choix du compte quand l'adresse en ouvre plusieurs. */
 export function LoginForm() {
+    const t = useTranslations('auth');
+    const tCommon = useTranslations('common');
     const router = useRouter();
-    const searchParams = useSearchParams();
-    const redirectTo = searchParams.get('redirect') || '/dashboard';
+    const queryClient = useQueryClient();
+    const redirect = useSearchParams().get('redirect');
+    const { isAuthenticated, sessionExpired, setUser } = useAuthStore();
+    const [destination] = useState(() => safeRedirect(redirect));
+    const [found, setFound] = useState<SignInAccounts | null>(null);
+    const { register, handleSubmit, formState: { errors } } = useForm({ defaultValues: { email: '', password: '' } });
 
-    const setUser = useAuthStore((s) => s.setUser);
+    useEffect(() => {
+        if (isAuthenticated) router.replace(destination);
+    }, [destination, isAuthenticated, router]);
 
-    const [step, setStep] = useState<Step>('credentials');
-    const [pending, setPending] = useState<PendingSelection | null>(null);
-    const [isLoading, setIsLoading] = useState(false);
-    const [error, setError] = useState<string | null>(null);
-    const [showPassword, setShowPassword] = useState(false);
-
-    const { register, handleSubmit, formState: { errors } } = useForm<LoginFormData>({
-        resolver: zodResolver(loginSchema),
-        defaultValues: { email: '', password: '' },
+    const enter = async (accounts: SignInAccounts, account: KernelAccount) => {
+        const user = await openSession(accounts.selectionToken, account);
+        queryClient.removeQueries(); // rien de la personne précédente ne doit rester à l'écran
+        setUser(user);
+    };
+    const signIn = useMutation({
+        mutationFn: async ({ email, password }: { email: string; password: string }) => {
+            const accounts = await findAccounts(email.trim(), password);
+            const [first, second] = accounts.contexts;
+            if (!first) throw new ApiException(t('badCredentials'), 'NO_ACCOUNT', 401);
+            if (second) setFound(accounts);
+            else await enter(accounts, first);
+        },
     });
+    const choose = useMutation({ mutationFn: (account: KernelAccount) => enter(found!, account) });
 
-    const onSuccess = async (tenantId: string, organizationId: string | null) => {
-        try {
-            const userData = await getCurrentUser();
-            setUser(userData);
-        } catch {
-            setUser({
-                id: tenantId,
-                tenantId,
-                organizationId: organizationId ?? undefined,
-                emailVerified: true,
-            } as never);
-        }
-        router.push(redirectTo);
-    };
+    const error = choose.error ?? signIn.error;
+    const problem = error && (
+        <Alert variant="error">
+            <AlertDescription>
+                {!(error instanceof ApiException) ? tCommon('error')
+                    : error.code === 'EMAIL_NOT_VERIFIED' ? (
+                        <>
+                            {t('notConfirmed')}{' '}
+                            <Link href="/resend-verification" className="font-medium underline">{t('resendTitle')}</Link>
+                        </>
+                    )
+                        : [400, 401, 404].includes(error.status) ? t('badCredentials') : errorMessage(error, tCommon('error'))}
+            </AlertDescription>
+        </Alert>
+    );
 
-    const onSubmit = async (data: LoginFormData) => {
-        setError(null);
-        setIsLoading(true);
-        try {
-            const discovered = await discoverContexts(data.email, data.password);
-
-            if (!discovered.success || !discovered.data?.contexts?.length) {
-                setError(discovered.message || 'Identifiants invalides');
-                return;
-            }
-
-            const { selectionToken, contexts } = discovered.data;
-            const firstCtx = contexts[0];
-
-            // Un seul contexte sans organisation → sélection automatique
-            if (firstCtx && contexts.length === 1 && !firstCtx.organizations?.length) {
-                const result = await selectContext(selectionToken, firstCtx.contextId);
-                if (!result.success) throw new Error(result.message || 'Connexion échouée');
-                onSuccess(result.data.selectedTenantId, result.data.selectedOrganizationId ?? null);
-                return;
-            }
-
-            // Un seul contexte avec une seule organisation → auto
-            if (firstCtx && contexts.length === 1 && firstCtx.organizations?.length === 1) {
-                const orgId = firstCtx.organizations[0]?.id;
-                const result = await selectContext(selectionToken, firstCtx.contextId, orgId);
-                if (!result.success) throw new Error(result.message || 'Connexion échouée');
-                onSuccess(result.data.selectedTenantId, result.data.selectedOrganizationId ?? null);
-                return;
-            }
-
-            // Plusieurs contextes ou organisations → afficher le sélecteur
-            setPending({ selectionToken, contexts });
-            setStep('select-context');
-        } catch (err) {
-            if (err instanceof ApiException) {
-                setError(err.message);
-            } else if (err instanceof Error) {
-                setError(err.message);
-            } else {
-                setError('Une erreur est survenue. Veuillez réessayer.');
-            }
-        } finally {
-            setIsLoading(false);
-        }
-    };
-
-    if (step === 'select-context' && pending) {
+    if (found) {
         return (
-            <ContextSelector
-                selectionToken={pending.selectionToken}
-                contexts={pending.contexts}
-                onSuccess={onSuccess}
-            />
+            <>
+                <AuthHeading title={t('chooseTitle')}>{t('chooseText')}</AuthHeading>
+                <div className="space-y-4">
+                    {problem}
+                    <ul className="space-y-2">
+                        {found.contexts.map((account) => (
+                            <li key={account.contextId}>
+                                <button
+                                    type="button"
+                                    onClick={() => choose.mutate(account)}
+                                    disabled={choose.isPending}
+                                    className="flex w-full items-center gap-3 rounded-lg border px-4 py-3 text-left font-medium transition-colors hover:bg-accent disabled:opacity-50"
+                                >
+                                    <span className="min-w-0 flex-1">
+                                        {account.organizations?.map((o) => o.displayName).filter(Boolean).join(', ') || t('personalAccount')}
+                                    </span>
+                                    <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+                                </button>
+                            </li>
+                        ))}
+                    </ul>
+                    <Button variant="ghost" fullWidth onClick={() => { setFound(null); choose.reset(); }}>{t('otherAddress')}</Button>
+                </div>
+            </>
         );
     }
 
     return (
-        <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
-            {error && (
-                <Alert variant="error">
-                    <AlertDescription>{error}</AlertDescription>
-                </Alert>
-            )}
-
-            <div className="space-y-2">
-                <Label htmlFor="email">Email</Label>
-                <div className="relative">
-                    <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+        <>
+            <AuthHeading title={t('signInTitle')} />
+            <form onSubmit={handleSubmit((values) => signIn.mutate(values))} className="space-y-5" noValidate>
+                {problem ?? (sessionExpired && <Alert variant="info"><AlertDescription>{t('sessionExpired')}</AlertDescription></Alert>)}
+                <Field id="email" label={t('email')} error={errors.email?.message}>
                     <Input
                         id="email"
                         type="email"
-                        placeholder="votre@email.com"
-                        className="pl-10"
-                        {...register('email')}
+                        autoComplete="username"
+                        aria-invalid={!!errors.email}
+                        {...register('email', { validate: (v) => isEmail(v) || t('emailInvalid') })}
                     />
-                </div>
-                {errors.email && <p className="text-sm text-destructive">{errors.email.message}</p>}
-            </div>
-
-            <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                    <Label htmlFor="password">Mot de passe</Label>
-                    <Link href="/forgot-password" className="text-sm text-primary hover:underline">
-                        Mot de passe oublié ?
-                    </Link>
-                </div>
-                <div className="relative">
-                    <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                    <Input
+                </Field>
+                <Field id="password" label={t('password')} error={errors.password?.message}>
+                    <PasswordInput
                         id="password"
-                        type={showPassword ? 'text' : 'password'}
-                        placeholder="••••••••"
-                        className="pl-10 pr-10"
-                        {...register('password')}
+                        autoComplete="current-password"
+                        aria-invalid={!!errors.password}
+                        {...register('password', { validate: (v) => !!v || t('passwordRequired') })}
                     />
-                    <button
-                        type="button"
-                        onClick={() => setShowPassword(!showPassword)}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-                    >
-                        {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                    </button>
+                </Field>
+                <Button type="submit" fullWidth isLoading={signIn.isPending}>{tCommon('signIn')}</Button>
+                <div className="space-y-2 text-center text-sm text-muted-foreground">
+                    <p><Link href="/forgot-password" className="font-medium text-primary hover:underline">{t('forgotLink')}</Link></p>
+                    <p>
+                        {t('noAccount')}{' '}
+                        <Link href={redirect ? `/register?redirect=${encodeURIComponent(redirect)}` : '/register'} className="font-medium text-primary hover:underline">
+                            {tCommon('createAccount')}
+                        </Link>
+                    </p>
                 </div>
-                {errors.password && <p className="text-sm text-destructive">{errors.password.message}</p>}
-            </div>
-
-            <Button type="submit" fullWidth isLoading={isLoading}>
-                {isLoading ? 'Connexion...' : 'Se connecter'}
-            </Button>
-
-            <p className="text-center text-sm text-muted-foreground">
-                Pas encore de compte ?{' '}
-                <Link href="/register" className="text-primary font-medium hover:underline">
-                    Inscrivez-vous
-                </Link>
-            </p>
-        </form>
+            </form>
+        </>
     );
 }

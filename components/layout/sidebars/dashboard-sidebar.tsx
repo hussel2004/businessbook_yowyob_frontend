@@ -1,208 +1,291 @@
 'use client';
-import { useQuery } from '@tanstack/react-query';
-import { getDashboardStats } from '@/lib/api/dashboard';
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { useQuery } from '@tanstack/react-query';
+import { useTranslations } from 'next-intl';
 import {
+    ArrowLeft,
+    BarChart3,
     Briefcase,
-    LayoutDashboard,
-    Settings,
-    Heart,
-    MessageSquare,
-    LogOut,
     ChevronLeft,
+    ClipboardList,
     ExternalLink,
-    ShieldAlert
+    Flag,
+    FolderTree,
+    Heart,
+    Image as ImageIcon,
+    Info,
+    LayoutDashboard,
+    Lightbulb,
+    LogOut,
+    MapPin,
+    Megaphone,
+    MessageSquare,
+    PenTool,
+    Rocket,
+    UserRound,
+    Share2,
+    ShieldAlert,
+    ShieldCheck,
+    Star,
+    Store,
+    Tags,
+    Tv,
+    Users,
+    type LucideIcon,
 } from 'lucide-react';
 
-import { useTranslations } from 'next-intl';
 import { useUIStore } from '@/lib/stores/ui-store';
-import { useAuthStore } from '@/lib/auth/auth-store';
+import { selectIsAdmin, useAuthStore } from '@/lib/auth/auth-store';
+import { useLogout } from '@/lib/auth/use-logout';
+import { useAdminStats } from '@/lib/hooks/use-admin-stats';
+import { useCurrentOrganization, useMyOrganizations } from '@/lib/hooks/use-my-organizations';
+import { getOrderSummary } from '@/lib/api/orders';
+import { getUnreadMessageCount } from '@/lib/api/inquiries';
+import { getAssetUrl } from '@/lib/api/endpoints';
 import { cn } from '@/lib/utils/cn';
-import { Button, buttonVariants } from '@/components/ui/button';
+import { Button } from '@/components/ui/button';
 import { Logo } from '@/components/layout/logo';
 
+interface NavItem {
+    title: string;
+    href: string;
+    icon: LucideIcon;
+    exact?: boolean;
+    /** Nombre de choses qui attendent la personne */
+    count?: number;
+}
+
+interface NavGroup {
+    title?: string;
+    items: NavItem[];
+}
+
+function NavLink({ item, collapsed, active, onNavigate }: {
+    item: NavItem; collapsed: boolean; active: boolean; onNavigate: () => void;
+}) {
+    return (
+        <Link
+            href={item.href}
+            onClick={onNavigate}
+            title={collapsed ? item.title : undefined}
+            aria-current={active ? 'page' : undefined}
+            className={cn(
+                'relative flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors',
+                active ? 'bg-accent text-accent-foreground' : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+                collapsed && 'justify-center px-2'
+            )}
+        >
+            <item.icon className="h-5 w-5 shrink-0" aria-hidden />
+            <span className={cn('truncate', collapsed && 'sr-only')}>{item.title}</span>
+            {!!item.count && (
+                <span
+                    className={cn(
+                        'rounded-full bg-secondary px-1.5 text-xs font-semibold tabular-nums text-secondary-foreground',
+                        collapsed ? 'absolute -right-0.5 -top-0.5' : 'ml-auto'
+                    )}
+                >
+                    {item.count > 99 ? '99+' : item.count}
+                </span>
+            )}
+        </Link>
+    );
+}
+
+/**
+ * Menu de gauche. Dans l'espace d'une entreprise il devient celui de cette entreprise, réduit à ce que mon rôle
+ * permet, et dans l'administration celui de la plateforme ; ailleurs c'est mon espace personnel, le même pour un
+ * client et pour un commerçant.
+ */
 export function DashboardSidebar() {
     const pathname = usePathname();
     const t = useTranslations('sidebar');
-    const { sidebarCollapsed, toggleSidebarCollapsed, mobileNavOpen, closeMobileUI } = useUIStore();
-    const { logout, user } = useAuthStore();
+    const tOrg = useTranslations('orgNav');
+    const tAdmin = useTranslations('admin');
+    const { sidebarCollapsed: collapsed, toggleSidebarCollapsed, mobileNavOpen, closeMobileUI } = useUIStore();
+    const isAdmin = useAuthStore(selectIsAdmin);
+    const logout = useLogout();
+    const { data: organizations = [] } = useMyOrganizations();
+    const { slug, organization, canAnswer, canEdit } = useCurrentOrganization();
 
-    const sidebarItems = [
-        {
-            title: t('overview'),
-            href: '/dashboard',
-            icon: LayoutDashboard,
-        },
-        {
-            title: t('myBusinesses'),
-            href: '/organizations',
-            icon: Briefcase,
-        },
-        {
-            title: t('favorites'),
-            href: '/favorites',
-            icon: Heart,
-        },
-        {
-            title: t('messages'),
-            href: '/inquiries',
-            icon: MessageSquare,
-        },
-        {
-            title: t('settings'),
-            href: '/profile',
-            icon: Settings,
-        },
-    ];
-
-    const adminItems = [
-        {
-            title: t('administration'),
-            href: '/admin',
-            icon: ShieldAlert,
-        },
-    ];
-    // Basé sur les permissions kernel réelles, pas sur `user.role` (jamais peuplé).
-    const isAdmin = user?.isPlatformAdmin === true || user?.isPlatformSuperAdmin === true;
-
-    const isBusinessOwner = user?.accountType === 'BUSINESS';
-
-    const { data: stats } = useQuery({
-        queryKey: ['dashboard-stats-sidebar', user?.id],
-        queryFn: getDashboardStats,
-        enabled: !!user && isBusinessOwner,
+    const { data: summary } = useQuery({
+        queryKey: ['order-summary', organization?.id],
+        queryFn: () => getOrderSummary(organization!.id),
+        enabled: !!organization && canAnswer,
+        refetchInterval: 60_000,
+    });
+    const { data: unread } = useQuery({
+        queryKey: ['unread-messages', organization?.id],
+        queryFn: () => getUnreadMessageCount(organization!.id),
+        enabled: !!organization && canAnswer,
+        refetchInterval: 60_000,
     });
 
-    // Desktop + Mobile Overlay logic can be handled in the Layout
-    // Here we just render the nav structure
+    const inAdmin = isAdmin && pathname.startsWith('/admin');
+    const { data: stats } = useAdminStats(inAdmin);
+    const administration: NavGroup[] = [
+        {
+            items: [
+                { title: tAdmin('overview'), href: '/admin', icon: LayoutDashboard, exact: true },
+                { title: tAdmin('documents.title'), href: '/admin/verifications', icon: ShieldCheck, count: stats?.pendingVerifications },
+                { title: tAdmin('reports.title'), href: '/admin/reports', icon: Flag, count: stats?.pendingReports },
+            ],
+        },
+        {
+            items: [
+                { title: tAdmin('accounts.title'), href: '/admin/users', icon: Users },
+                { title: tAdmin('businesses.title'), href: '/admin/organizations', icon: Store },
+                { title: tAdmin('categories.title'), href: '/admin/categories', icon: FolderTree },
+            ],
+        },
+    ];
+
+    const personal: NavGroup[] = [{
+        items: [
+            { title: t('overview'), href: '/dashboard', icon: LayoutDashboard },
+            { title: t('myOrders'), href: '/orders', icon: ClipboardList },
+            { title: t('messages'), href: '/inquiries', icon: MessageSquare },
+            { title: t('favorites'), href: '/favorites', icon: Heart },
+            ...(organizations.length > 0 ? [{ title: t('myBusinesses'), href: '/organizations', icon: Briefcase }] : []),
+            { title: t('profile'), href: '/profile', icon: UserRound },
+        ],
+    }];
+    if (isAdmin) personal.push({ items: [{ title: t('administration'), href: '/admin', icon: ShieldAlert }] });
+
+    const base = `/organizations/${slug}`;
+    const business: NavGroup[] = [
+        {
+            items: [
+                { title: tOrg('overview'), href: base, icon: LayoutDashboard, exact: true },
+                { title: tOrg('orders'), href: `${base}/orders`, icon: ClipboardList, count: summary?.toHandle },
+                { title: tOrg('messages'), href: `${base}/inquiries`, icon: MessageSquare, count: unread },
+            ],
+        },
+        ...(canEdit ? [
+            {
+                title: tOrg('groupSell'),
+                items: [
+                    { title: tOrg('services'), href: `${base}/services`, icon: Tags },
+                    { title: tOrg('activity'), href: `${base}/activity`, icon: Store },
+                    { title: tOrg('promotions'), href: `${base}/promotions`, icon: Megaphone },
+                ],
+            },
+            {
+                title: tOrg('groupProfile'),
+                items: [
+                    { title: tOrg('info'), href: `${base}/edit`, icon: Info },
+                    { title: tOrg('branches'), href: `${base}/branches`, icon: MapPin },
+                    { title: tOrg('gallery'), href: `${base}/gallery`, icon: ImageIcon },
+                    { title: tOrg('social'), href: `${base}/social`, icon: Share2 },
+                    { title: tOrg('posts'), href: `${base}/posts`, icon: PenTool },
+                    { title: tOrg('verification'), href: `${base}/verification`, icon: ShieldCheck },
+                ],
+            },
+            {
+                title: tOrg('groupAudience'),
+                items: [
+                    { title: tOrg('reviews'), href: `${base}/reviews`, icon: Star },
+                    { title: tOrg('suggestions'), href: `${base}/suggestions`, icon: Lightbulb },
+                    { title: tOrg('analytics'), href: `${base}/analytics`, icon: BarChart3 },
+                    { title: tOrg('boost'), href: `${base}/boost`, icon: Rocket },
+                    { title: tOrg('ads'), href: `${base}/ads`, icon: Tv },
+                ],
+            },
+        ] : []),
+        { title: canEdit ? tOrg('groupTeam') : undefined, items: [{ title: tOrg('team'), href: `${base}/team`, icon: Users }] },
+    ];
+
+    const groups = slug ? business : inAdmin ? administration : personal;
 
     return (
         <aside
             className={cn(
                 'fixed inset-y-0 left-0 z-40 flex flex-col border-r bg-background transition-all duration-300',
-                sidebarCollapsed ? 'w-[70px]' : 'w-64',
+                collapsed ? 'w-[70px]' : 'w-64',
                 mobileNavOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'
             )}
         >
-            {/* Header */}
-            <div className={cn("flex h-16 items-center border-b px-4", sidebarCollapsed ? "justify-center" : "justify-between")}>
-                {!sidebarCollapsed && <Logo />}
-                {sidebarCollapsed && <Logo iconOnly />}
-
-                <Button
-                    variant="ghost"
-                    size="sm"
-                    className={cn("hidden md:flex", sidebarCollapsed && "hidden")}
-                    onClick={toggleSidebarCollapsed}
-                >
-                    <ChevronLeft className="h-4 w-4" />
-                </Button>
+            <div className={cn('flex h-16 shrink-0 items-center border-b px-4', collapsed ? 'justify-center' : 'justify-between')}>
+                <Logo iconOnly={collapsed} />
+                {!collapsed && (
+                    <Button variant="ghost" size="sm" className="hidden md:flex" onClick={toggleSidebarCollapsed} aria-label={t('collapse')}>
+                        <ChevronLeft className="h-4 w-4" />
+                    </Button>
+                )}
             </div>
 
-            {/* Nav Items */}
-            <div className="flex-1 overflow-y-auto py-4">
-                <nav className="grid gap-1 px-2">
-                    {sidebarItems.map((item) => {
-                        const accountType = user?.accountType;
-
-                        // Visiteur non-business : uniquement Vue d'ensemble (CTA "devenir
-                        // business owner"), Profil, Favoris. Pas d'accès à "Mes Entreprises".
-                        if (accountType === 'VISITOR') {
-                            if (!['/dashboard', '/profile', '/favorites'].includes(item.href)) {
-                                return null;
-                            }
-                        }
-
-                        // Logic to hide "Mes Entreprises" for single-org Business users
-                        if (item.href === '/organizations') {
-                            if (!isBusinessOwner) {
-                                return null;
-                            }
-                            if (stats?.organizationCount === 1) {
-                                return null;
-                            }
-                        }
-
-                        return (
+            <nav className="flex-1 space-y-5 overflow-y-auto px-2 py-4" aria-label={slug ? organization?.longName ?? t('myBusinesses') : inAdmin ? t('administration') : t('mySpace')}>
+                {(slug || inAdmin) && (
+                    <div className="space-y-2">
+                        <NavLink
+                            item={{ title: t('mySpace'), href: '/dashboard', icon: ArrowLeft }}
+                            collapsed={collapsed} active={false} onNavigate={closeMobileUI}
+                        />
+                        {organization && (
                             <Link
-                                key={item.href}
-                                href={item.href}
-                                className={cn(
-                                    'flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors hover:bg-accent hover:text-accent-foreground',
-                                    pathname === item.href && 'bg-accent text-accent-foreground',
-                                    sidebarCollapsed && 'justify-center px-2'
-                                )}
-                                title={sidebarCollapsed ? item.title : undefined}
-                                onClick={closeMobileUI}
+                                href={`/business/${organization.slug}`}
+                                target="_blank"
+                                title={tOrg('viewPublicPage')}
+                                className={cn('flex items-center gap-3 rounded-lg border bg-card p-2 transition-colors hover:border-primary/50', collapsed && 'justify-center border-0 p-0')}
                             >
-                                <item.icon className="h-5 w-5" />
-                                {!sidebarCollapsed && <span>{item.title}</span>}
+                                <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-md bg-primary/10 text-sm font-bold text-primary">
+                                    {organization.logoUrl
+                                        // eslint-disable-next-line @next/next/no-img-element
+                                        ? <img src={getAssetUrl(organization.logoUrl)} alt="" className="h-full w-full object-cover" />
+                                        : organization.longName.charAt(0)}
+                                </span>
+                                {!collapsed && (
+                                    <span className="min-w-0 flex-1">
+                                        <span className="block truncate text-sm font-semibold">{organization.longName}</span>
+                                        <span className="flex items-center gap-1 text-xs text-muted-foreground">
+                                            {tOrg('viewPublicPage')} <ExternalLink className="h-3 w-3" aria-hidden />
+                                        </span>
+                                    </span>
+                                )}
                             </Link>
-                        );
-                    })}
-
-
-
-                    {/* Yowyob Link — application de boosting */}
-                    <div className={cn("my-2 h-px bg-border", sidebarCollapsed && "mx-2")} />
-                    <a
-                        href="https://link-dev.yowyob.com/"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className={cn(
-                            'flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors',
-                            'bg-gradient-to-r from-orange-500/10 to-amber-500/10 text-orange-600 hover:from-orange-500/20 hover:to-amber-500/20 border border-orange-500/20',
-                            sidebarCollapsed && 'justify-center px-2'
                         )}
-                        title="Yowyob Link — Booster"
-                        onClick={closeMobileUI}
-                    >
-                        <ExternalLink className="h-5 w-5 shrink-0" />
-                        {!sidebarCollapsed && <span>Yowyob Link</span>}
-                    </a>
+                    </div>
+                )}
+                {groups.map((group, i) => (
+                    <div key={group.title ?? i} className="space-y-1">
+                        {group.title && !collapsed && (
+                            <p className="px-3 pb-1 text-xs font-semibold text-muted-foreground/80">{group.title}</p>
+                        )}
+                        {group.items.map((item) => (
+                            <NavLink
+                                key={item.href}
+                                item={item}
+                                collapsed={collapsed}
+                                active={item.exact ? pathname === item.href : pathname === item.href || pathname.startsWith(`${item.href}/`)}
+                                onNavigate={closeMobileUI}
+                            />
+                        ))}
+                    </div>
+                ))}
+            </nav>
 
-                    {isAdmin && (
-                        <>
-                            <div className={cn("my-2 h-px bg-border", sidebarCollapsed && "mx-2")} />
-                            {adminItems.map((item) => (
-                                <Link
-                                    key={item.href}
-                                    href={item.href}
-                                    className={cn(
-                                        'flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-destructive transition-colors hover:bg-destructive/10',
-                                        pathname === item.href && 'bg-destructive/10',
-                                        sidebarCollapsed && 'justify-center px-2'
-                                    )}
-                                    title={sidebarCollapsed ? item.title : undefined}
-                                    onClick={closeMobileUI}
-                                >
-                                    <item.icon className="h-5 w-5" />
-                                    {!sidebarCollapsed && <span>{item.title}</span>}
-                                </Link>
-                            ))}
-                        </>
-                    )}
-                </nav>
-            </div>
-
-            {/* Footer / Toggle & Logout */}
-            <div className="border-t p-4">
-                <Button
-                    variant="ghost"
-                    className={cn(
-                        "w-full justify-start text-muted-foreground hover:text-destructive hover:bg-destructive/10",
-                        sidebarCollapsed && "justify-center px-2"
-                    )}
-                    onClick={logout}
-                    title={t('logout')}
+            <div className="space-y-1 border-t p-2">
+                {/* Yowyob Link, application de mise en avant de l'écosystème */}
+                <a
+                    href="https://link-dev.yowyob.com/"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    title={t('yowyobLink')}
+                    className={cn('flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground', collapsed && 'justify-center px-2')}
                 >
-                    <LogOut className="h-5 w-5 mr-2" />
-                    {!sidebarCollapsed && t('logout')}
-                </Button>
-
-                {/* Mobile Collapse Button (bottom, visible only on mobile if you want, but strictly Sidebar is hidden on mobile often, let's keep it simple) */}
+                    <ExternalLink className="h-5 w-5 shrink-0" aria-hidden />
+                    <span className={cn(collapsed && 'sr-only')}>{t('yowyobLink')}</span>
+                </a>
+                <button
+                    type="button"
+                    onClick={() => logout()}
+                    title={t('logout')}
+                    className={cn('flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive', collapsed && 'justify-center px-2')}
+                >
+                    <LogOut className="h-5 w-5 shrink-0" aria-hidden />
+                    <span className={cn(collapsed && 'sr-only')}>{t('logout')}</span>
+                </button>
             </div>
         </aside>
     );

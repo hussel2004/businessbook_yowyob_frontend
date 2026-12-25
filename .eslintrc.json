@@ -1,24 +1,10 @@
 {
-    "extends": [
-        "next/core-web-vitals"
-    ],
+    "extends": ["next/core-web-vitals"],
+    "plugins": ["@typescript-eslint"],
     "rules": {
-        "@typescript-eslint/no-unused-vars": [
-            "warn",
-            {
-                "argsIgnorePattern": "^_"
-            }
-        ],
+        "@typescript-eslint/no-unused-vars": ["error", { "argsIgnorePattern": "^_", "varsIgnorePattern": "^_", "ignoreRestSiblings": true }],
         "react/no-unescaped-entities": "off",
         "prefer-const": "error",
-        "no-console": [
-            "warn",
-            {
-                "allow": [
-                    "warn",
-                    "error"
-                ]
-            }
-        ]
+        "no-console": ["error", { "allow": ["warn", "error"] }]
     }
 }

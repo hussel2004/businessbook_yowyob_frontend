@@ -1,83 +1,36 @@
-import { post, get, put, del } from './client';
-import type { AdPlacementCode } from './billing';
+import { del, get, post, put } from './client';
+import type { AdPlacementCode, PaymentStatus } from './billing';
 
-export interface Advertisement {
+/** Ce qu'un visiteur reçoit d'une publicité. */
+export interface PublicAd {
     id: string;
-    organizationId: string;
     title: string;
-    imageUrl: string;
-    linkUrl: string;
-    slot: 'HOME_HERO' | 'HOME_SIDEBAR' | 'SEARCH_SIDEBAR' | 'ORG_DETAIL_SIDEBAR';
+    description?: string | null;
+    imageUrl?: string | null;
+    targetUrl: string;
 }
 
-/**
- * Publicité d'une organisation (réponse du backend AdvertisementController).
- */
-export interface OrganizationAd {
-    id: string;
-    organizationId: string;
-    title: string;
-    description?: string;
-    imageUrl?: string;
-    targetUrl?: string;
-    adType: string;
-    startDate?: string;
-    endDate?: string;
+/** Publicité vue par l'entreprise qui l'a payée. */
+export interface OrganizationAd extends PublicAd {
+    adType: AdPlacementCode;
+    startDate?: string | null;
+    endDate?: string | null;
     isActive: boolean;
+    paymentStatus?: PaymentStatus | null;
+    paymentOrderId?: string | null;
     impressions: number;
     clicks: number;
 }
 
-export interface CreateAdPayload {
-    title: string;
-    description?: string;
-    imageUrl?: string;
-    targetUrl?: string;
-    /** Emplacement / niveau de visibilité choisi */
-    adType: AdPlacementCode;
-    startDate?: string;
-    endDate?: string;
-}
+/** Une publicité au hasard parmi celles qui ont payé cet emplacement. Chaque appel compte un affichage. */
+export const getAdForSlot = async (slot: AdPlacementCode) =>
+    (await get<PublicAd[]>(`/ads/slot/${slot}`, { limit: 1 }))[0] ?? null;
 
-export const adsApi = {
-    getAdsForSlot: async (slot: string, limit: number = 1): Promise<Advertisement[]> => {
-        return get<Advertisement[]>(`/ads/slot/${slot}?limit=${limit}`);
-    },
+export const countAdClick = (id: string) => post<void>(`/public/ads/${id}/click`);
 
-    trackImpression: async (id: string): Promise<void> => {
-        return post(`/ads/${id}/impression`, {});
-    },
+export const getOrganizationAds = (orgId: string) => get<OrganizationAd[]>(`/organizations/${orgId}/ads`);
 
-    trackClick: async (id: string): Promise<void> => {
-        return post(`/ads/${id}/click`, {});
-    },
+export const setAdActive = (orgId: string, adId: string, isActive: boolean) =>
+    put<OrganizationAd>(`/organizations/${orgId}/ads/${adId}`, { isActive });
 
-    // ============================
-    // Gestion des campagnes (dashboard organisation)
-    // ============================
-
-    getOrganizationAds: async (orgId: string): Promise<OrganizationAd[]> => {
-        return get<OrganizationAd[]>(`/organizations/${orgId}/ads`);
-    },
-
-    /**
-     * Crée une publicité après paiement.
-     * TODO(payment-api): transmettre la référence de transaction au backend
-     * quand l'API de paiement sera branchée.
-     */
-    createAd: async (orgId: string, data: CreateAdPayload): Promise<OrganizationAd> => {
-        return post<OrganizationAd>(`/organizations/${orgId}/ads`, data);
-    },
-
-    updateAd: async (
-        orgId: string,
-        adId: string,
-        data: Partial<Pick<OrganizationAd, 'title' | 'description' | 'imageUrl' | 'targetUrl' | 'isActive' | 'endDate'>>
-    ): Promise<OrganizationAd> => {
-        return put<OrganizationAd>(`/organizations/${orgId}/ads/${adId}`, data);
-    },
-
-    deleteAd: async (orgId: string, adId: string): Promise<void> => {
-        return del(`/organizations/${orgId}/ads/${adId}`);
-    },
-};
+export const deleteAd = (orgId: string, adId: string) => del(`/organizations/${orgId}/ads/${adId}`);

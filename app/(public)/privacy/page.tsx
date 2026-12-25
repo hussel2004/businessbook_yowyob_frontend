@@ -9,7 +9,7 @@ export async function generateMetadata(): Promise<Metadata> {
     const doc = getLegalDoc('privacy', locale);
 
     return {
-        title: `${doc.title} - BusinessBook`,
+        title: doc.title,
         description: doc.purpose,
     };
 }

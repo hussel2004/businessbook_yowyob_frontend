@@ -1,234 +1,117 @@
-import axios, { AxiosError, AxiosInstance, InternalAxiosRequestConfig } from 'axios';
+import axios, { AxiosError, type AxiosInstance } from 'axios';
 import { getApiBaseUrl } from './endpoints';
-import { getAccessToken, clearTokens, getKernelTenantId, getKernelOrganizationId } from '@/lib/auth/storage';
+import { getAccessToken, SESSION_EXPIRED_EVENT } from '@/lib/auth/storage';
 
-/**
- * API Error structure returned by the backend
- */
-export interface ApiError {
-    status?: number;
+/** Corps d'une erreur du serveur. */
+interface ApiError {
     error?: string;
-    code?: string;
-    message: string;
-    details?: Record<string, string>;
-    timestamp?: string;
-    path?: string;
+    message?: string;
+    fieldErrors?: { field: string; message: string }[];
 }
 
-/**
- * Custom error class for API errors
- */
 export class ApiException extends Error {
-    public readonly code: string;
-    public readonly status: number;
-    public readonly details?: Record<string, string>;
-
-    constructor(message: string, code: string, status: number, details?: Record<string, string>) {
+    /** @param status 0 quand le serveur n'a pas répondu */
+    constructor(message: string, public readonly code: string, public readonly status: number,
+        public readonly details: Record<string, string> = {}) {
         super(message);
         this.name = 'ApiException';
-        this.code = code;
-        this.status = status;
-        this.details = details;
     }
 }
 
-/**
- * Create and configure the Axios instance
- */
+/** Textes de l'espace « errors » pour les erreurs qui n'ont pas de phrase à montrer, dans la langue de l'écran. */
+type ErrorText = keyof IntlMessages['errors'];
+let translate: (key: ErrorText) => string = (key) => key;
+export function setErrorTexts(t: (key: ErrorText) => string): void {
+    translate = t;
+}
+
+const KEY_BY_STATUS: Record<number, ErrorText> = {
+    0: 'offline', 400: 'invalid', 401: 'signIn', 403: 'forbidden', 404: 'notFound', 409: 'conflict', 413: 'tooLarge',
+    422: 'invalid', 429: 'tooMany', 502: 'unavailable', 503: 'unavailable', 504: 'unavailable',
+};
+
+/** Erreurs dont le message, technique ou en une seule langue, est remplacé par le nôtre. */
+const OWN_TEXT = ['INTERNAL_SERVER_ERROR', 'ACCESS_DENIED', 'DATA_INTEGRITY_VIOLATION', 'KERNEL_UNAVAILABLE', 'FILE_TOO_LARGE'];
+
+/** Certains refus du kernel arrivent en JSON dans le message. */
+function kernelRefusal(message: string | undefined): { message?: string; errorCode?: string } | undefined {
+    if (!message?.startsWith('{')) return undefined;
+    try {
+        return JSON.parse(message);
+    } catch {
+        return undefined;
+    }
+}
+
+function toApiException(error: AxiosError<ApiError>): ApiException {
+    const status = error.response?.status ?? 0;
+    const data = error.response?.data;
+    const kernel = kernelRefusal(data?.message);
+    const code = kernel?.errorCode ?? data?.error ?? 'ERROR';
+    const fields = data?.fieldErrors ?? [];
+    // Une saisie refusée : le message du premier champ en dit plus que « Invalid request »
+    const told = fields[0]?.message ?? (kernel ? kernel.message : data?.message);
+    const message = told && !OWN_TEXT.includes(code) ? told : translate(KEY_BY_STATUS[status] ?? 'server');
+    return new ApiException(message, code, status, Object.fromEntries(fields.map((e) => [e.field, e.message])));
+}
+
+/** Se connecter, s'inscrire ou changer de mot de passe se fait sans session : un refus n'en termine aucune. */
+const WITHOUT_SESSION = /^\/auth\/(?!me$)/;
+
 function createApiClient(): AxiosInstance {
-    const client = axios.create({
-        timeout: 60000,
-        headers: {
-            'Content-Type': 'application/json',
-            Accept: 'application/json',
-        },
+    const client = axios.create({ timeout: 60_000, headers: { Accept: 'application/json' } });
+
+    client.interceptors.request.use((config) => {
+        // Résolu à chaque requête, pour ne jamais figer une adresse calculée côté serveur dans le code du navigateur
+        config.baseURL ??= getApiBaseUrl();
+        const token = getAccessToken();
+        if (token && !WITHOUT_SESSION.test(config.url ?? '')) config.headers.Authorization = `Bearer ${token}`;
+        config.headers['X-Request-ID'] = `${Date.now()}-${Math.random().toString(36).slice(2, 11)}`;
+        return config;
     });
 
-    // ============================
-    // Request Interceptor
-    // ============================
-    client.interceptors.request.use(
-        (config: InternalAxiosRequestConfig) => {
-            // Résolu à chaque requête (pas au chargement du module) pour ne
-            // jamais figer une valeur calculée côté serveur dans un chunk
-            // envoyé au navigateur.
-            if (!config.baseURL) {
-                config.baseURL = getApiBaseUrl();
-            }
-
-            // Add auth token if available
-            const token = getAccessToken();
-            const isAuthRequest = config.url?.includes('/auth/identify')
-                || config.url?.includes('/auth/discover-contexts')
-                || config.url?.includes('/auth/select-context')
-                || config.url?.includes('/auth/sign-up')
-                || config.url?.includes('/auth/forgot-password')
-                || config.url?.includes('/auth/reset-password');
-
-            if (token && config.headers && !isAuthRequest) {
-                config.headers.Authorization = `Bearer ${token}`;
-            }
-
-            // Contexte kernel (tenant + organisation) résolu dynamiquement
-            const tenantId = getKernelTenantId();
-            const orgId = getKernelOrganizationId();
-            if (tenantId && config.headers) config.headers['X-Tenant-Id'] = tenantId;
-            if (orgId && config.headers) config.headers['X-Organization-Id'] = orgId;
-
-            // Add request ID for tracing
-            config.headers['X-Request-ID'] = generateRequestId();
-
-            return config;
-        },
-        (error) => {
-            return Promise.reject(error);
+    client.interceptors.response.use(undefined, (error: AxiosError<ApiError>) => {
+        // Le kernel ne renouvelle pas les jetons : un 401 termine la session, et le magasin de session écoute
+        if (error.response?.status === 401 && !WITHOUT_SESSION.test(error.config?.url ?? '') && typeof window !== 'undefined') {
+            window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
         }
-    );
-
-    // ============================
-    // Response Interceptor
-    // ============================
-    client.interceptors.response.use(
-        (response) => {
-            // Return data directly for successful responses
-            return response;
-        },
-        async (error: AxiosError<ApiError>) => {
-            // JWT kernel TTL = 900s, pas de refresh token — on vide la session sur 401
-            if (error.response?.status === 401) {
-                const url = (error.config as InternalAxiosRequestConfig)?.url ?? '';
-                if (!url.includes('/auth/')) {
-                    clearTokens();
-                    // AuthGuard dans le frontend redirigera vers /login
-                }
-            }
-
-            const apiError = transformError(error);
-            return Promise.reject(apiError);
-        }
-    );
+        return Promise.reject(toApiException(error));
+    });
 
     return client;
 }
 
-/**
- * Transform Axios error to ApiException
- */
-function transformError(error: AxiosError<ApiError>): ApiException {
-    const status = error.response?.status || 500;
-    const data = error.response?.data;
-
-    // If backend returned structured error
-    if (data?.message) {
-        // The message may be a JSON string forwarded from the kernel — extract the inner message
-        let userMessage = data.message;
-        let errorCode = data.error || data.code || 'ERROR';
-        try {
-            const kernelPayload = JSON.parse(data.message);
-            if (kernelPayload?.message) userMessage = kernelPayload.message;
-            if (kernelPayload?.errorCode) errorCode = kernelPayload.errorCode;
-        } catch {
-            // Not JSON, use as-is
-        }
-        return new ApiException(userMessage, errorCode, status, data.details);
-    }
-
-    // Default error messages by status code
-    const errorMessages: Record<number, { code: string; message: string }> = {
-        400: { code: 'BAD_REQUEST', message: 'Requête invalide' },
-        401: { code: 'UNAUTHORIZED', message: 'Veuillez vous connecter' },
-        403: { code: 'FORBIDDEN', message: 'Accès non autorisé' },
-        404: { code: 'NOT_FOUND', message: 'Ressource non trouvée' },
-        409: { code: 'CONFLICT', message: 'Cette ressource existe déjà' },
-        422: { code: 'VALIDATION_ERROR', message: 'Données invalides' },
-        429: { code: 'RATE_LIMITED', message: 'Trop de requêtes, veuillez patienter' },
-        500: { code: 'SERVER_ERROR', message: 'Erreur serveur, veuillez réessayer' },
-        502: { code: 'BAD_GATEWAY', message: 'Service temporairement indisponible' },
-        503: { code: 'SERVICE_UNAVAILABLE', message: 'Service en maintenance' },
-    };
-
-    const errorInfo = errorMessages[status] || {
-        code: 'UNKNOWN_ERROR',
-        message: error.message || 'Une erreur est survenue',
-    };
-
-    return new ApiException(errorInfo.message, errorInfo.code, status);
+/** Message à montrer pour une erreur quelconque. */
+export function errorMessage(error: unknown, fallback: string): string {
+    return error instanceof ApiException ? error.message : fallback;
 }
 
-/**
- * Generate unique request ID for tracing
- */
-function generateRequestId(): string {
-    return `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
-}
-
-/**
- * The configured API client instance
- */
 export const apiClient = createApiClient();
 
-/**
- * Helper for GET requests
- */
 export async function get<T>(url: string, params?: Record<string, unknown>): Promise<T> {
-    const response = await apiClient.get<T>(url, { params });
-    return response.data;
+    return (await apiClient.get<T>(url, { params })).data;
 }
 
-/**
- * Helper for POST requests
- */
 export async function post<T>(url: string, data?: unknown): Promise<T> {
-    const response = await apiClient.post<T>(url, data);
-    return response.data;
+    return (await apiClient.post<T>(url, data)).data;
 }
 
-/**
- * Helper for PUT requests
- */
 export async function put<T>(url: string, data?: unknown): Promise<T> {
-    const response = await apiClient.put<T>(url, data);
-    return response.data;
+    return (await apiClient.put<T>(url, data)).data;
 }
 
-/**
- * Helper for PATCH requests
- */
 export async function patch<T>(url: string, data?: unknown): Promise<T> {
-    const response = await apiClient.patch<T>(url, data);
-    return response.data;
+    return (await apiClient.patch<T>(url, data)).data;
 }
 
-/**
- * Helper for DELETE requests
- */
 export async function del<T = void>(url: string): Promise<T> {
-    const response = await apiClient.delete<T>(url);
-    return response.data;
+    return (await apiClient.delete<T>(url)).data;
 }
 
-/**
- * Helper for file uploads
- */
-export async function upload<T>(
-    url: string,
-    file: File,
-    additionalData?: Record<string, unknown>
-): Promise<T> {
-    const formData = new FormData();
-    formData.append('file', file);
-
-    if (additionalData) {
-        Object.entries(additionalData).forEach(([key, value]) => {
-            formData.append(key, String(value));
-        });
-    }
-
-    const response = await apiClient.post<T>(url, formData, {
-        headers: {
-            'Content-Type': 'multipart/form-data',
-        },
-    });
-
-    return response.data;
+/** Envoie un fichier, avec d'éventuels champs de formulaire. */
+export async function upload<T>(url: string, file: File, fields: Record<string, unknown> = {}): Promise<T> {
+    const form = new FormData();
+    form.append('file', file);
+    Object.entries(fields).forEach(([key, value]) => form.append(key, String(value)));
+    return post<T>(url, form);
 }

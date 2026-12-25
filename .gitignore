@@ -63,3 +63,7 @@ temp/
 .env.production
 .env.production.local
 !.env.production.example
+
+# Essais au navigateur
+/test-results/
+/playwright-report/

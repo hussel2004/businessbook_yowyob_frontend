@@ -1,94 +1,68 @@
 'use client';
 
-import { useForm } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
-import { z } from 'zod';
-import { useAuthStore } from '@/lib/auth/auth-store';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { updateProfile } from '@/lib/api/profile';
-import { useMutation } from '@tanstack/react-query';
+import Link from 'next/link';
 import { useTranslations } from 'next-intl';
-import toast from 'react-hot-toast';
+import { useForm } from 'react-hook-form';
 
-type ProfileFormValues = {
-    firstName: string;
-    lastName: string;
-};
+import { PageTitle } from '@/components/layout/page-title';
+import { Button } from '@/components/ui/button';
+import { Field } from '@/components/ui/field';
+import { ImageUpload } from '@/components/ui/image-upload';
+import { Input } from '@/components/ui/input';
+import { getCurrentUser } from '@/lib/api/auth';
+import { updateProfile, type ProfileInput } from '@/lib/api/profile';
+import { useAuthStore } from '@/lib/auth/auth-store';
+import { useAction } from '@/lib/hooks/use-action';
 
 export default function ProfilePage() {
     const t = useTranslations('profile');
-    const { user, updateUser } = useAuthStore();
-
-    // Messages de validation résolus à chaque rendu pour suivre la langue active
-    const profileSchema = z.object({
-        firstName: z.string().min(1, t('firstNameRequired')),
-        lastName: z.string().min(1, t('lastNameRequired')),
-    });
-
-    const { register, handleSubmit, formState: { errors } } = useForm<ProfileFormValues>({
-        resolver: zodResolver(profileSchema),
+    const { user, setUser } = useAuthStore();
+    const { register, handleSubmit, watch, setValue, formState: { errors } } = useForm<ProfileInput>({
         defaultValues: {
-            firstName: user?.firstName || '',
-            lastName: user?.lastName || '',
+            displayName: user?.displayName ?? '', firstName: user?.firstName ?? '', lastName: user?.lastName ?? '', avatarUrl: user?.avatarUrl ?? '',
         },
     });
-
-    const mutation = useMutation({
-        mutationFn: updateProfile,
-        onSuccess: (updatedUser) => {
-            toast.success(t('updated'));
-            if (user) {
-                updateUser(updatedUser);
-            }
-        },
-        onError: () => {
-            toast.error(t('updateError'));
-        }
-    });
-
-    const onSubmit = (data: ProfileFormValues) => {
-        mutation.mutate(data);
-    };
+    const save = useAction(async (input: ProfileInput) => {
+        await updateProfile(input);
+        return getCurrentUser();
+    }, { done: t('updated'), onDone: setUser });
+    const required = (message: string) => ({ validate: (value: string) => !!value.trim() || message });
 
     return (
-        <div className="max-w-xl">
-            <div className="mb-8">
-                <h1 className="text-3xl font-bold tracking-tight">{t('title')}</h1>
-                <p className="text-muted-foreground">
-                    {t('subtitle')}
-                </p>
-            </div>
-
-            <div className="rounded-xl border bg-card p-6 shadow-sm">
-                <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-                    <div className="grid grid-cols-2 gap-4">
-                        <div className="space-y-2">
-                            <Label htmlFor="firstName">{t('firstName')}</Label>
-                            <Input id="firstName" {...register('firstName')} />
-                            {errors.firstName && <span className="text-xs text-destructive">{errors.firstName.message}</span>}
-                        </div>
-                        <div className="space-y-2">
-                            <Label htmlFor="lastName">{t('lastName')}</Label>
-                            <Input id="lastName" {...register('lastName')} />
-                            {errors.lastName && <span className="text-xs text-destructive">{errors.lastName.message}</span>}
-                        </div>
+        <div className="max-w-2xl space-y-6">
+            <PageTitle title={t('title')} description={t('subtitle')} />
+            <form onSubmit={handleSubmit((values) => save.mutate(values))} className="space-y-6" noValidate>
+                <div className="flex flex-wrap items-start gap-6">
+                    <Field id="avatar" label={t('photo')} optional className="w-40">
+                        <ImageUpload category="avatars" aspect="square" value={watch('avatarUrl')} onChange={(url) => setValue('avatarUrl', url ?? '')} />
+                    </Field>
+                    <Field id="displayName" label={t('displayName')} hint={t('displayNameHint')} error={errors.displayName?.message} className="min-w-0 flex-1 basis-60">
+                        <Input id="displayName" maxLength={100} {...register('displayName', required(t('displayNameRequired')))} />
+                    </Field>
+                </div>
+                <div className="grid gap-6 sm:grid-cols-2">
+                    <Field id="firstName" label={t('firstName')} error={errors.firstName?.message}>
+                        <Input id="firstName" autoComplete="given-name" maxLength={50} {...register('firstName', required(t('firstNameRequired')))} />
+                    </Field>
+                    <Field id="lastName" label={t('lastName')} error={errors.lastName?.message}>
+                        <Input id="lastName" autoComplete="family-name" maxLength={50} {...register('lastName', required(t('lastNameRequired')))} />
+                    </Field>
+                </div>
+                <Button type="submit" isLoading={save.isPending}>{t('save')}</Button>
+            </form>
+            <section className="space-y-4 border-t pt-6">
+                <h2 className="text-lg font-semibold">{t('signInTitle')}</h2>
+                <dl className="space-y-3 text-sm">
+                    <div>
+                        <dt className="text-muted-foreground">{t('email')}</dt>
+                        <dd className="font-medium">{user?.email}</dd>
                     </div>
-
-                    <div className="space-y-2">
-                        <Label htmlFor="email">{t('email')}</Label>
-                        <Input id="email" value={user?.email || ''} disabled className="bg-muted" />
-                        <p className="text-xs text-muted-foreground">{t('emailLocked')}</p>
+                    <div>
+                        <dt className="text-muted-foreground">{t('password')}</dt>
+                        <dd><Link href="/forgot-password" className="font-medium text-primary hover:underline">{t('changePassword')}</Link></dd>
                     </div>
-
-                    <div className="pt-4">
-                        <Button type="submit" disabled={mutation.isPending}>
-                            {mutation.isPending ? t('saving') : t('saveChanges')}
-                        </Button>
-                    </div>
-                </form>
-            </div>
+                </dl>
+            </section>
         </div>
     );
 }

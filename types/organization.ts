@@ -1,6 +1,7 @@
 /**
  * Organization Domain Types
  */
+import type { OrderMode } from './activity';
 
 export interface Organization {
     id: string;
@@ -22,14 +23,16 @@ export interface Organization {
     annualRevenueRange?: string;
     capital?: number;
     websiteUrl?: string;
-    spokenLanguages?: string[];
-    acceptedPaymentMethods?: string[];
-    status: 'draft' | 'active' | 'suspended' | 'archived';
+    spokenLanguages?: string;
+    acceptedPaymentMethods?: string;
+    status: 'pending' | 'active' | 'suspended';
     isVerified: boolean;
     verifiedAt?: string;
     isFeatured: boolean;
     featuredUntil?: string;
-    keywords?: string[];
+    /** Séparés par des virgules */
+    keywords?: string;
+    categoryId?: string;
     address?: Address;
     contacts?: ContactInfo[];
     profileCompletionPct: number;
@@ -42,15 +45,13 @@ export interface Agency {
     organizationId: string;
     name?: string;
     description?: string;
-    agencyType: 'headquarters' | 'office' | 'store' | 'warehouse' | 'factory' | 'other';
+    agencyType: string;
     isHeadquarters: boolean;
 
     logoUrl?: string;
     coverImageUrl?: string;
     address?: Address;
     contacts?: ContactInfo[];
-    phoneNumber?: string;
-    email?: string;
     openingHours?: OpeningHour[];
     createdAt: string;
     updatedAt: string;
@@ -104,6 +105,8 @@ export interface Service {
     imageUrl?: string;
     isActive: boolean;
     displayOrder: number;
+    /** Comment on l'obtient en ligne ; AUTO suit le modèle d'activité */
+    orderMode?: OrderMode | null;
     createdAt: string;
     updatedAt: string;
 }
@@ -117,88 +120,23 @@ export interface ContactInfo {
     isPublic: boolean;
 }
 
-export interface OrganizationMedia {
-    id: string;
-    mediableType: 'organization' | 'agency' | 'post' | 'promotion' | 'service';
-    mediableId: string;
-    fileUrl: string;
-    fileName: string;
-    fileType: 'image' | 'video' | 'document' | 'audio';
-    mimeType: string;
-    fileSizeBytes: number;
-    thumbnailUrl?: string;
-    mediumUrl?: string;
-    altText?: string;
-    caption?: string;
-    width?: number;
-    height?: number;
-    durationSeconds?: number;
-    isCover: boolean;
-    isPublic: boolean;
-    displayOrder: number;
-    createdAt: string;
-    updatedAt: string;
-}
-
-export interface Post {
-    id: string;
-    organizationId: string;
-    authorId: string;
-    postType: 'article' | 'news' | 'announcement' | 'event';
-    title: string;
-    slug: string;
-    content: string;
-    excerpt?: string;
-    coverImageUrl?: string;
-    status: 'draft' | 'published' | 'archived';
-    publishedAt?: string;
-    viewCount: number;
-    likeCount: number;
-    commentCount: number;
-    isLikedByUser?: boolean;
-    mediaIds?: string[];
-    createdAt: string;
-    updatedAt: string;
-}
-
-export interface Promotion {
-    id: string;
-    organizationId: string;
-    agencyId?: string;
-    title: string;
-    description?: string;
-    promoType: 'discount' | 'offer' | 'flash_sale' | 'bundle' | 'loyalty' | 'referral' | 'other';
-    discountType?: 'percentage' | 'fixed_amount' | 'buy_x_get_y';
-    discountValue?: number;
-    promoCode?: string;
-    imageUrl?: string;
-    termsConditions?: string;
-    startDate: string;
-    endDate: string;
-    maxUses?: number;
-    usedCount: number;
-    status: 'draft' | 'active' | 'paused' | 'expired' | 'cancelled';
-    createdAt: string;
-    updatedAt: string;
-}
-
 export interface VerificationDocument {
     id: string;
     organizationId: string;
-    documentType: 'business_license' | 'tax_certificate' | 'id_card' | 'ownership_proof' | 'other';
-    documentNumber?: string;
+    organizationName?: string;
+    organizationSlug?: string;
+    documentType: string;
+    documentNumber?: string | null;
     fileUrl: string;
-    fileName: string;
-    issueDate?: string;
-    expiryDate?: string;
-    issuingAuthority?: string;
+    fileName?: string | null;
+    issueDate?: string | null;
+    expiryDate?: string | null;
+    issuingAuthority?: string | null;
     status: 'pending' | 'approved' | 'rejected';
-    reviewedBy?: string;
-    reviewedAt?: string;
-    rejectionReason?: string;
-    adminNotes?: string;
+    /** Motif du refus, ou remarque de l'administration */
+    notes?: string | null;
     createdAt: string;
-    updatedAt: string;
+    updatedAt?: string | null;
 }
 
 // Form Input Types
@@ -211,40 +149,6 @@ export interface CreateAgencyInput {
     contacts?: CreateContactInput[];
     logoUrl?: string;
     coverImageUrl?: string;
-}
-
-export interface CreatePostInput {
-    postType: string;
-    title: string;
-    content: string;
-    excerpt?: string;
-    coverImageUrl?: string;
-    mediaIds?: string[];
-}
-
-export interface CreatePromotionInput {
-    agencyId?: string;
-    title: string;
-    description?: string;
-    promoType: string;
-    discountType?: string;
-    discountValue?: number;
-    promoCode?: string;
-    imageUrl?: string;
-    termsConditions?: string;
-    startDate: string;
-    endDate: string;
-    maxUses?: number;
-}
-
-export interface CreateVerificationInput {
-    documentType: string;
-    documentNumber?: string;
-    fileUrl: string;
-    fileName: string;
-    issueDate?: string;
-    expiryDate?: string;
-    issuingAuthority?: string;
 }
 
 export interface CreateAddressInput {
@@ -271,4 +175,43 @@ export interface CreateContactInput {
     value: string;
     isPrimary: boolean;
     isPublic: boolean;
+}
+
+export interface PostInput {
+    title: string;
+    content: string;
+    /** Un texte vide efface le résumé ou l'image */
+    excerpt?: string;
+    coverImageUrl?: string;
+}
+
+/** Absent : inchangé. Texte vide : effacé. maxUses à 0 : plus de limite. */
+export interface PromotionInput {
+    title: string;
+    description?: string;
+    discountType?: 'percentage' | 'fixed_amount' | 'buy_x_get_y' | '';
+    discountValue?: number;
+    promoCode?: string;
+    imageUrl?: string;
+    termsConditions?: string;
+    startDate: string;
+    endDate: string;
+    maxUses?: number;
+}
+
+export interface VerificationInput {
+    documentType: string;
+    documentNumber?: string;
+    fileUrl: string;
+    fileName: string;
+    issueDate?: string;
+    expiryDate?: string;
+    issuingAuthority?: string;
+}
+
+export interface AwardInput {
+    name: string;
+    year?: number;
+    description?: string;
+    imageUrl?: string;
 }

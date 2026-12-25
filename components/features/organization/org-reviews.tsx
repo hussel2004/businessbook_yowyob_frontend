@@ -1,221 +1,148 @@
 'use client';
 
 import { useState } from 'react';
-import { Star, ThumbsUp, ThumbsDown, MessageSquare, PenLine } from 'lucide-react';
-import { Avatar } from '@/components/ui/avatar';
-import { Button } from '@/components/ui/button';
-import { StarRating } from '@/components/ui/star-rating';
-import { Progress } from '@/components/ui/progress';
-import { Modal, ModalHeader, ModalTitle, ModalBody } from '@/components/ui/modal';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useTranslations } from 'next-intl';
+import toast from 'react-hot-toast';
+import { Flag, PenLine, ThumbsDown, ThumbsUp } from 'lucide-react';
+
+import { RatingSummaryCard } from '@/components/features/reviews/rating-summary';
+import { ReviewCard } from '@/components/features/reviews/review-card';
 import { ReviewForm } from '@/components/features/reviews/review-form';
+import { AuthPromptModal } from '@/components/ui/auth-prompt-modal';
+import { Button } from '@/components/ui/button';
+import { Label } from '@/components/ui/label';
+import { Modal, ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@/components/ui/modal';
+import { Select } from '@/components/ui/select';
+import { Textarea } from '@/components/ui/textarea';
+import { errorMessage } from '@/lib/api/client';
+import type { RatingSummary } from '@/lib/api/public';
+import { hasUserReviewed, removeVote, REPORT_REASONS, reportReview, voteOnReview, type ReportReason, type Review, type Vote } from '@/lib/api/reviews';
 import { useAuthStore } from '@/lib/auth/auth-store';
-import { useRouter } from 'next/navigation';
-import type { Review, RatingSummary } from '@/lib/api/public';
-
-interface RatingSummaryCardProps {
-    summary: RatingSummary;
-}
-
-export function RatingSummaryCard({ summary }: RatingSummaryCardProps) {
-    const distribution = summary.distribution ?? {};
-    const maxCount = Math.max(...Object.values(distribution), 1);
-
-    return (
-        <div className="p-6 rounded-xl border bg-card">
-            <div className="flex items-center gap-6 mb-6">
-                <div className="text-center">
-                    <div className="text-4xl font-bold mb-1">{(summary.averageRating ?? 0).toFixed(1)}</div>
-                    <StarRating rating={summary.averageRating ?? 0} size="default" />
-                    <div className="text-sm text-muted-foreground mt-1">
-                        {summary.totalReviews ?? 0} avis
-                    </div>
-                </div>
-                <div className="flex-1 space-y-2">
-                    {[5, 4, 3, 2, 1].map((star) => {
-                        const count = distribution[star] || 0;
-                        const percentage = (count / maxCount) * 100;
-                        return (
-                            <div key={star} className="flex items-center gap-2">
-                                <span className="text-sm w-3">{star}</span>
-                                <Star className="h-3.5 w-3.5 text-yellow-500 fill-yellow-500" />
-                                <Progress value={percentage} className="flex-1 h-2" />
-                                <span className="text-sm text-muted-foreground w-8">
-                                    {count}
-                                </span>
-                            </div>
-                        );
-                    })}
-                </div>
-            </div>
-        </div>
-    );
-}
-
-interface ReviewCardProps {
-    review: Review;
-    onHelpful?: () => void;
-    onUnhelpful?: () => void;
-}
-
-function ReviewCard({ review, onHelpful, onUnhelpful }: ReviewCardProps) {
-    const formattedDate = new Date(review.createdAt).toLocaleDateString('fr-FR', {
-        day: 'numeric',
-        month: 'long',
-        year: 'numeric',
-    });
-
-    return (
-        <div className="p-4 rounded-xl border bg-card">
-            {/* Header */}
-            <div className="flex items-start gap-3 mb-3">
-                <Avatar
-                    src={review.actorAvatar}
-                    alt={review.actorName || 'Anonyme'}
-                    fallback={(review.actorName || 'A').charAt(0)}
-                />
-                <div className="flex-1">
-                    <div className="flex items-center gap-2 mb-1">
-                        <span className="font-semibold">{review.actorName || 'Anonyme'}</span>
-                        {review.isVerifiedPurchase && (
-                            <span className="text-xs bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400 px-2 py-0.5 rounded-full">
-                                Client vérifié
-                            </span>
-                        )}
-                    </div>
-                    <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                        <StarRating rating={review.rating} size="sm" />
-                        <span>•</span>
-                        <span>{formattedDate}</span>
-                    </div>
-                </div>
-            </div>
-
-            {/* Content */}
-            {review.title && (
-                <h4 className="font-semibold mb-1">{review.title}</h4>
-            )}
-            {review.content && (
-                <p className="text-muted-foreground mb-4">{review.content}</p>
-            )}
-
-            {/* Response */}
-            {review.responseContent && (
-                <div className="bg-muted/50 rounded-lg p-3 mb-4">
-                    <div className="flex items-center gap-2 text-sm font-medium mb-1">
-                        <MessageSquare className="h-4 w-4" />
-                        Réponse de l'entreprise
-                    </div>
-                    <p className="text-sm text-muted-foreground">{review.responseContent}</p>
-                </div>
-            )}
-
-            {/* Actions */}
-            <div className="flex items-center gap-4 text-sm">
-                <button
-                    onClick={onHelpful}
-                    className="flex items-center gap-1.5 text-muted-foreground hover:text-foreground transition-colors"
-                >
-                    <ThumbsUp className="h-4 w-4" />
-                    Utile ({review.helpfulCount ?? 0})
-                </button>
-                <button
-                    onClick={onUnhelpful}
-                    className="flex items-center gap-1.5 text-muted-foreground hover:text-foreground transition-colors"
-                >
-                    <ThumbsDown className="h-4 w-4" />
-                    ({review.unhelpfulCount ?? 0})
-                </button>
-            </div>
-        </div>
-    );
-}
+import { useAuthPrompt } from '@/lib/hooks/use-auth-prompt';
+import { cn } from '@/lib/utils/cn';
 
 interface OrgReviewsProps {
     reviews: Review[];
     summary?: RatingSummary;
-    onLoadMore?: () => void;
-    hasMore?: boolean;
-    isLoading?: boolean;
     organizationId: string;
-    ownerId?: string; // Optional for backward compatibility, but required for ownership check
+    ownerId?: string;
 }
 
-export function OrgReviews({ reviews, summary, onLoadMore, hasMore, isLoading, organizationId, ownerId }: OrgReviewsProps) {
-    const [isWriteModalOpen, setIsWriteModalOpen] = useState(false);
+export function OrgReviews({ reviews, summary, organizationId, ownerId }: OrgReviewsProps) {
+    const t = useTranslations('reviews');
+    const tCommon = useTranslations('common');
+    const queryClient = useQueryClient();
     const { isAuthenticated, user } = useAuthStore();
-    const router = useRouter();
+    const { showPrompt, promptAction, closePrompt, requireAuth } = useAuthPrompt();
+    const [writing, setWriting] = useState(false);
+    const [reported, setReported] = useState<Review | null>(null);
 
-    const isOwner = user && ownerId && user.actorId === ownerId;
-
-    console.log('[DEBUG] OrgReviews Check:', {
-        userId: user?.id,
-        userActorId: user?.actorId,
-        ownerId,
-        isOwner,
-        isAuthenticated
+    const isOwner = !!user && !!ownerId && user.actorId === ownerId;
+    const { data: alreadyReviewed } = useQuery({
+        queryKey: ['has-reviewed', organizationId],
+        queryFn: () => hasUserReviewed(organizationId),
+        enabled: isAuthenticated && !isOwner,
     });
 
-    const handleWriteReview = () => {
-        if (!isAuthenticated) {
-            router.push(`/login?redirect=/business/${organizationId}`);
-            return;
-        }
+    const vote = useMutation<unknown, unknown, { review: Review; vote: Vote }>({
+        mutationFn: ({ review, vote: choice }) => (review.userVote === choice ? removeVote(review.id) : voteOnReview(review.id, choice)),
+        onSettled: () => queryClient.invalidateQueries({ queryKey: ['organization'] }),
+        onError: (e) => toast.error(errorMessage(e, tCommon('error'))),
+    });
 
-        if (user && !user.emailVerified) {
-            router.push('/resend-verification');
-            return;
-        }
-
-        setIsWriteModalOpen(true);
+    const voteButton = (review: Review, choice: Vote) => {
+        const Icon = choice === 'helpful' ? ThumbsUp : ThumbsDown;
+        const chosen = review.userVote === choice;
+        return (
+            <button
+                type="button"
+                aria-pressed={chosen}
+                disabled={vote.isPending}
+                onClick={() => requireAuth(t('toVote'), () => vote.mutate({ review, vote: choice }))}
+                className={cn('flex items-center gap-1.5 transition-colors hover:text-foreground', chosen && 'font-semibold text-primary')}
+            >
+                <Icon className={cn('h-4 w-4', chosen && 'fill-current')} aria-hidden />
+                {t(choice, { count: (choice === 'helpful' ? review.helpfulCount : review.unhelpfulCount) ?? 0 })}
+            </button>
+        );
     };
 
     return (
-        <div className="space-y-6">
-            <div className="flex items-center justify-between">
-                <h3 className="text-lg font-semibold">Avis clients</h3>
-                {!isOwner && (
-                    <Button onClick={handleWriteReview}>
-                        <PenLine className="h-4 w-4 mr-2" />
-                        Écrire un avis
+        <section className="space-y-6">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+                <h3 className="text-lg font-semibold">{t('heading')}</h3>
+                {isOwner ? null : alreadyReviewed ? (
+                    <p className="text-sm text-muted-foreground">{t('already')}</p>
+                ) : (
+                    <Button onClick={() => requireAuth(t('toReview'), () => setWriting(true))}>
+                        <PenLine className="mr-2 h-4 w-4" aria-hidden /> {t('write')}
                     </Button>
                 )}
             </div>
 
             {summary && <RatingSummaryCard summary={summary} />}
 
-            <div className="space-y-4">
-                {reviews.map((review) => (
-                    <ReviewCard key={review.id} review={review} />
-                ))}
-            </div>
+            {reviews.length === 0 ? (
+                <p className="py-8 text-center text-muted-foreground">{t('none')}</p>
+            ) : reviews.map((review) => (
+                <ReviewCard
+                    key={review.id}
+                    review={review}
+                    actions={review.actorId !== user?.actorId && (
+                        <div className="flex flex-wrap items-center gap-4 text-sm text-muted-foreground">
+                            {voteButton(review, 'helpful')}
+                            {voteButton(review, 'unhelpful')}
+                            <button
+                                type="button"
+                                onClick={() => requireAuth(t('toReport'), () => setReported(review))}
+                                className="ml-auto flex items-center gap-1.5 hover:text-foreground"
+                            >
+                                <Flag className="h-4 w-4" aria-hidden /> {t('report')}
+                            </button>
+                        </div>
+                    )}
+                />
+            ))}
 
-            {hasMore && (
-                <div className="text-center">
-                    <Button variant="outline" onClick={onLoadMore} isLoading={isLoading}>
-                        Voir plus d'avis
-                    </Button>
-                </div>
-            )}
-
-            {reviews.length === 0 && (
-                <div className="text-center py-8 text-muted-foreground">
-                    Aucun avis pour le moment. Soyez le premier à donner votre avis !
-                </div>
-            )}
-
-            {/* Review Modal */}
-            <Modal open={isWriteModalOpen} onOpenChange={setIsWriteModalOpen}>
-                <ModalHeader>
-                    <ModalTitle>Donner votre avis</ModalTitle>
-                </ModalHeader>
-                <ModalBody>
-                    <ReviewForm
-                        organizationId={organizationId}
-                        onSuccess={() => setIsWriteModalOpen(false)}
-                        onCancel={() => setIsWriteModalOpen(false)}
-                    />
-                </ModalBody>
+            <Modal open={writing} onOpenChange={setWriting}>
+                <ReviewForm organizationId={organizationId} onClose={() => setWriting(false)} />
             </Modal>
-        </div>
+            {reported && <ReportDialog review={reported} onClose={() => setReported(null)} />}
+            <AuthPromptModal isOpen={showPrompt} onClose={closePrompt} action={promptAction} />
+        </section>
+    );
+}
+
+function ReportDialog({ review, onClose }: { review: Review; onClose: () => void }) {
+    const t = useTranslations('reviews');
+    const tCommon = useTranslations('common');
+    const [reason, setReason] = useState<ReportReason>('spam');
+    const [description, setDescription] = useState('');
+    const send = useMutation({
+        mutationFn: () => reportReview(review.id, reason, description),
+        onSuccess: () => { toast.success(t('reported')); onClose(); },
+        onError: (e) => toast.error(errorMessage(e, tCommon('error'))),
+    });
+    return (
+        <Modal open onOpenChange={onClose} size="sm">
+            <ModalHeader><ModalTitle>{t('reportTitle')}</ModalTitle></ModalHeader>
+            <ModalBody className="space-y-4">
+                <div className="space-y-2">
+                    <Label htmlFor="report-reason">{t('reason')}</Label>
+                    <Select id="report-reason" value={reason} onChange={(e) => setReason(e.target.value as ReportReason)}>
+                        {REPORT_REASONS.map((r) => <option key={r} value={r}>{t(`reasons.${r}`)}</option>)}
+                    </Select>
+                </div>
+                <div className="space-y-2">
+                    <Label htmlFor="report-details">{t('details')} <span className="font-normal text-muted-foreground">({tCommon('optional')})</span></Label>
+                    <Textarea id="report-details" rows={3} maxLength={1000} value={description} onChange={(e) => setDescription(e.target.value)} />
+                </div>
+            </ModalBody>
+            <ModalFooter className="gap-2">
+                <Button variant="outline" onClick={onClose}>{tCommon('cancel')}</Button>
+                <Button onClick={() => send.mutate()} isLoading={send.isPending}>{t('report')}</Button>
+            </ModalFooter>
+        </Modal>
     );
 }

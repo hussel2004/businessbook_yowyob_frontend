@@ -5,6 +5,7 @@ import { ReactQueryDevtools } from '@tanstack/react-query-devtools';
 import { ThemeProvider } from 'next-themes';
 import { Toaster } from 'react-hot-toast';
 import { useState, type ReactNode } from 'react';
+import { Session } from '@/components/features/auth/session';
 
 /**
  * Query Client configuration
@@ -94,6 +95,7 @@ export function Providers({ children }: ProvidersProps) {
                 enableSystem
                 disableTransitionOnChange
             >
+                <Session />
                 {children}
                 <Toaster toastOptions={toastOptions} />
             </ThemeProvider>

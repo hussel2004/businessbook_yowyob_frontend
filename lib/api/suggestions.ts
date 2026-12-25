@@ -1,14 +1,15 @@
-import { post, get, del } from './client';
+import { del, get, post } from './client';
 
-// Types
+export type SuggestionStatus = 'new' | 'read' | 'noted' | 'done';
+
 export interface Suggestion {
     id: string;
     organizationId: string;
     senderName: string;
-    senderEmail?: string;
-    category: 'amelioration' | 'produit' | 'service' | 'autre';
+    senderEmail?: string | null;
+    category?: 'amelioration' | 'produit' | 'service' | 'autre' | null;
     content: string;
-    status: 'new' | 'read' | 'noted' | 'done';
+    status: SuggestionStatus;
     createdAt: string;
 }
 
@@ -19,63 +20,17 @@ export interface CreateSuggestionData {
     content: string;
 }
 
-// API Functions
+const path = (organizationId: string) => `/organizations/${organizationId}/suggestions`;
 
-/**
- * Submit a suggestion to an organization (public, no auth required)
- */
-export async function createSuggestion(
-    orgId: string,
-    data: CreateSuggestionData
-): Promise<Suggestion> {
-    return post(`/organizations/${orgId}/suggestions`, data);
-}
+/** Ouvert à tout visiteur, même sans compte. */
+export const createSuggestion = (organizationId: string, data: CreateSuggestionData) => post<Suggestion>(path(organizationId), data);
 
-/**
- * Get suggestions for an organization (owner only)
- */
-export async function getOrganizationSuggestions(
-    orgId: string,
-    params?: { page?: number; size?: number; status?: string }
-): Promise<{ content: Suggestion[]; totalElements: number }> {
-    const response = await get<any>(`/organizations/${orgId}/suggestions`, params);
-    if (Array.isArray(response)) {
-        return { content: response, totalElements: response.length };
-    }
-    return response;
-}
+export const getOrganizationSuggestions = (organizationId: string, params: { status?: SuggestionStatus; page: number; size: number }) =>
+    get<Suggestion[]>(path(organizationId), params);
 
-/**
- * Get new suggestions count for an organization
- */
-export async function getNewSuggestionsCount(orgId: string): Promise<{ count: number }> {
-    return get(`/organizations/${orgId}/suggestions/count`);
-}
+/** Nombre de suggestions pas encore lues. */
+export const getNewSuggestionsCount = (organizationId: string) => get<{ count: number }>(`${path(organizationId)}/count`);
 
-/**
- * Mark a suggestion as read
- */
-export async function markSuggestionAsRead(id: string): Promise<Suggestion> {
-    return post(`/suggestions/${id}/read`, {});
-}
+export const setSuggestionStatus = (id: string, status: Exclude<SuggestionStatus, 'new'>) => post<Suggestion>(`/suggestions/${id}/${status}`);
 
-/**
- * Mark a suggestion as noted (pris en compte)
- */
-export async function markSuggestionAsNoted(id: string): Promise<Suggestion> {
-    return post(`/suggestions/${id}/noted`, {});
-}
-
-/**
- * Mark a suggestion as done (traitée)
- */
-export async function markSuggestionAsDone(id: string): Promise<Suggestion> {
-    return post(`/suggestions/${id}/done`, {});
-}
-
-/**
- * Delete a suggestion
- */
-export async function deleteSuggestion(id: string): Promise<void> {
-    return del(`/suggestions/${id}`);
-}
+export const deleteSuggestion = (id: string) => del(`/suggestions/${id}`);

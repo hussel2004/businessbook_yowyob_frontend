@@ -1,114 +1,56 @@
+const withNextIntl = require('next-intl/plugin')('./i18n/request.ts');
+
+const backendUrl = process.env.BACKEND_URL || 'http://localhost:8080';
+
+const withPWA = require('@ducanh2912/next-pwa').default({
+    dest: 'public',
+    disable: process.env.NODE_ENV === 'development',
+    // Seule la page « hors ligne » est téléchargée d'avance, le reste à l'usage : sur un téléphone, chaque mégaoctet se paie
+    publicExcludes: ['!**/*'],
+    extendDefaultRuntimeCaching: true,
+    workboxOptions: {
+        exclude: [/./],
+        runtimeCaching: [
+            {
+                // Commandes, messages, comptes : jamais gardés dans le navigateur, où la personne suivante les retrouverait
+                urlPattern: ({ sameOrigin, url }) => sameOrigin && url.pathname.startsWith('/api/'),
+                handler: 'NetworkOnly',
+                method: 'GET',
+                options: { cacheName: 'apis' },
+            },
+        ],
+    },
+});
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
     reactStrictMode: true,
 
-    // Disable linting during build to debug
-    eslint: {
-        ignoreDuringBuilds: true,
-    },
-
-    // Standalone build - image Docker de prod (YowYob infra), pas Vercel
+    // Version autonome, celle de l'image Docker
     output: 'standalone',
 
-    // Image optimization domains
-    images: {
-        remotePatterns: [
-            {
-                protocol: 'https',
-                hostname: 'storage.businessbook.cm',
-                pathname: '/**',
-            },
-            {
-                protocol: 'https',
-                hostname: '*.up.railway.app',
-                pathname: '/**',
-            },
-            {
-                protocol: 'https',
-                hostname: 'businessbookr-production.up.railway.app',
-                pathname: '/**',
-            },
-            {
-                protocol: 'https',
-                hostname: 'res.cloudinary.com',
-                pathname: '/**',
-            },
-            {
-                protocol: 'https',
-                hostname: '*.cloudinary.com',
-                pathname: '/**',
-            },
-            {
-                protocol: 'http',
-                hostname: 'localhost',
-                port: '8080',
-                pathname: '/**',
-            },
-            {
-                protocol: 'https',
-                hostname: 'images.unsplash.com',
-                pathname: '/**',
-            },
-        ],
-        // Optimize for mobile-first
-        deviceSizes: [640, 750, 828, 1080, 1200],
-        imageSizes: [16, 32, 48, 64, 96, 128, 256],
-    },
+    // L'optimiseur d'images exigerait « sharp » dans la version autonome ; les images du site sont déjà légères
+    images: { unoptimized: true },
 
-    // Headers for security
     async headers() {
         return [
             {
                 source: '/:path*',
                 headers: [
-                    {
-                        key: 'X-DNS-Prefetch-Control',
-                        value: 'on',
-                    },
-                    {
-                        key: 'X-Frame-Options',
-                        value: 'SAMEORIGIN',
-                    },
-                    {
-                        key: 'X-Content-Type-Options',
-                        value: 'nosniff',
-                    },
+                    { key: 'X-Frame-Options', value: 'SAMEORIGIN' },
+                    { key: 'X-Content-Type-Options', value: 'nosniff' },
+                    { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
                 ],
             },
         ];
     },
 
-    // Experimental features
-    experimental: {
-        // Enable optimized package imports
-        optimizePackageImports: ['lucide-react', 'date-fns', 'framer-motion'],
-    },
-
-    // Proxy API requests to backend
     async rewrites() {
-        const backendUrl = process.env.BACKEND_URL || 'http://localhost:8080';
         return [
-            {
-                source: '/api/:path*',
-                destination: `${backendUrl}/api/:path*`,
-            },
-            {
-                source: '/uploads/:path*',
-                destination: `${backendUrl}/uploads/:path*`,
-            },
+            { source: '/api/:path*', destination: `${backendUrl}/api/:path*` },
+            { source: '/uploads/:path*', destination: `${backendUrl}/uploads/:path*` },
         ];
     },
 };
-
-const withPWA = require("@ducanh2912/next-pwa").default({
-    dest: "public",
-    disable: process.env.NODE_ENV === "development",
-    register: true,
-    skipWaiting: true,
-});
-
-// i18n (fr/en) — locale résolue par cookie, pas de préfixe d'URL
-const createNextIntlPlugin = require('next-intl/plugin');
-const withNextIntl = createNextIntlPlugin('./i18n/request.ts');
 
 module.exports = withNextIntl(withPWA(nextConfig));

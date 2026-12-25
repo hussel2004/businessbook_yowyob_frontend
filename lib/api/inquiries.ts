@@ -1,109 +1,43 @@
-import { post, get, del, put } from './client';
+import { del, get, post } from './client';
 
-// Types
+export type InquiryStatus = 'new' | 'read' | 'replied' | 'closed' | 'spam';
+
+/** Message écrit à une entreprise, avec sa réponse. */
 export interface Inquiry {
     id: string;
     organizationId: string;
-    organizationName: string;
-    senderName: string;
-    senderEmail: string;
-    senderPhone?: string;
-    subject: string;
+    /** Remplis dans mes messages envoyés seulement */
+    organizationName?: string | null;
+    organizationSlug?: string | null;
+    senderId: string | null;
+    senderName: string | null;
+    senderEmail: string | null;
+    senderPhone: string | null;
+    subject: string | null;
     message: string;
-    status: 'new' | 'read' | 'replied' | 'archived';
-    isRead: boolean;
-    reply?: InquiryReply;
+    status: InquiryStatus;
+    readAt: string | null;
+    repliedAt: string | null;
+    replyMessage: string | null;
     createdAt: string;
-    updatedAt: string;
 }
 
-export interface InquiryReply {
-    id: string;
-    content: string;
-    createdAt: string;
-    sentVia?: 'email' | 'sms' | 'both';
-}
+export const getReceivedMessages = (orgId: string, status: InquiryStatus | undefined, page: number, size: number) =>
+    get<Inquiry[]>(`/organizations/${orgId}/inquiries`, { status, page, size });
 
-export interface SendInquiryRequest {
-    name: string;
-    email: string;
-    phone?: string;
-    subject: string;
-    message: string;
-}
+export const getUnreadMessageCount = (orgId: string) =>
+    get<{ count: number }>(`/organizations/${orgId}/inquiries/unread/count`).then((r) => r.count);
 
-export interface ReplyToInquiryRequest {
-    content: string;
-    sendVia?: 'email' | 'sms' | 'both';
-}
+export const getSentMessages = (page: number, size: number) => get<Inquiry[]>('/inquiries/sent', { page, size });
 
-// API Functions
+export const getInquiry = (id: string) => get<Inquiry>(`/inquiries/${id}`);
 
-/**
- * Get inquiries for an organization (owner only)
- */
-export async function getOrganizationInquiries(
-    orgId: string,
-    params?: { page?: number; size?: number; status?: string }
-): Promise<{ content: Inquiry[]; totalPages: number; totalElements: number }> {
-    const response = await get<any>(`/organizations/${orgId}/inquiries`, params);
-    if (Array.isArray(response)) {
-        return { content: response, totalPages: 1, totalElements: response.length };
-    }
-    return response;
-}
+export const markInquiryAsRead = (id: string) => post<Inquiry>(`/inquiries/${id}/read`);
 
-/**
- * Get unread inquiries count
- */
-export async function getUnreadInquiriesCount(orgId: string): Promise<{ count: number }> {
-    return get(`/organizations/${orgId}/inquiries/unread/count`);
-}
+export const replyToInquiry = (id: string, replyMessage: string) => post<Inquiry>(`/inquiries/${id}/reply`, { replyMessage });
 
-/**
- * Get a single inquiry by ID
- */
-export async function getInquiry(inquiryId: string): Promise<Inquiry> {
-    return get(`/inquiries/${inquiryId}`);
-}
+export const closeInquiry = (id: string) => post<Inquiry>(`/inquiries/${id}/close`);
 
-/**
- * Send an inquiry to an organization (public)
- */
-export async function sendInquiry(
-    orgId: string,
-    data: SendInquiryRequest
-): Promise<Inquiry> {
-    return post(`/organizations/${orgId}/inquiries`, data);
-}
+export const markInquiryAsSpam = (id: string) => post<Inquiry>(`/inquiries/${id}/spam`);
 
-/**
- * Mark an inquiry as read
- */
-export async function markInquiryAsRead(inquiryId: string): Promise<void> {
-    return post(`/inquiries/${inquiryId}/read`, {});
-}
-
-/**
- * Reply to an inquiry
- */
-export async function replyToInquiry(
-    inquiryId: string,
-    data: ReplyToInquiryRequest
-): Promise<InquiryReply> {
-    return post(`/inquiries/${inquiryId}/reply`, data);
-}
-
-/**
- * Archive an inquiry
- */
-export async function archiveInquiry(inquiryId: string): Promise<void> {
-    return post(`/inquiries/${inquiryId}/archive`, {});
-}
-
-/**
- * Delete an inquiry
- */
-export async function deleteInquiry(inquiryId: string): Promise<void> {
-    return del(`/inquiries/${inquiryId}`);
-}
+export const deleteInquiry = (id: string) => del(`/inquiries/${id}`);

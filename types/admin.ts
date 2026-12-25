@@ -1,214 +1,102 @@
-import type { BaseEntity, PageResponse } from './api';
-import type { User } from './user';
-import type { Organization } from './organization';
-
-/**
- * Verification status types
- */
-export type VerificationStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
-
-/**
- * Verification document types
- */
-export type DocumentType =
-    | 'BUSINESS_LICENSE'
-    | 'TAX_CERTIFICATE'
-    | 'ID_CARD'
-    | 'UTILITY_BILL'
-    | 'REGISTRATION_CERTIFICATE'
-    | 'OTHER';
-
-/**
- * Verification request from organization
- */
-export interface VerificationRequest extends BaseEntity {
-    organizationId: string;
-    organizationName: string;
-    organizationSlug?: string;
-    documentType: DocumentType;
-    documentUrl: string;
-    status: VerificationStatus;
-    notes?: string;
-    submittedAt: string;
-    reviewedAt?: string;
-    reviewedBy?: string;
-    rejectionReason?: string;
-}
-
-/**
- * Admin verification list response
- */
-export type VerificationListResponse = PageResponse<VerificationRequest>;
-
-/**
- * Approve verification request
- */
-export interface ApproveVerificationRequest {
-    notes?: string;
-}
-
-/**
- * Reject verification request
- */
-export interface RejectVerificationRequest {
-    reason: string;
-}
-
-/**
- * Admin dashboard stats
- */
-export interface AdminDashboardStats {
+/** Chiffres de la plateforme, calculés au moment de la demande. */
+export interface AdminStats {
+    totalUsers: number;
+    businessOwners: number;
+    newUsersThisMonth: number;
+    suspendedUsers: number;
     totalOrganizations: number;
     verifiedOrganizations: number;
+    suspendedOrganizations: number;
+    newOrgsThisMonth: number;
     pendingVerifications: number;
-    totalUsers: number;
+    pendingReports: number;
     totalReviews: number;
     activePromotions: number;
-    newUsersThisMonth: number;
-    newOrgsThisMonth: number;
-    pendingReports?: number;
+    activeActivities: number;
+    ordersThisMonth: number;
 }
 
-/**
- * Admin user list item
- */
-export interface AdminUser extends User {
+export interface AdminAccount {
+    /** Profil dans l'annuaire, le même identifiant que « actorId » */
+    id: string;
+    name: string | null;
+    /** Connue après la première connexion */
+    email: string | null;
+    avatarUrl: string | null;
+    city: string | null;
+    role: 'BUSINESS_OWNER' | 'VISITOR';
+    isSuspended: boolean;
+    suspendedAt: string | null;
+    suspensionReason: string | null;
+    createdAt: string;
     organizationCount: number;
     reviewCount: number;
-    lastLoginAt?: string;
-    isSuspended: boolean;
-    suspendedAt?: string;
-    suspensionReason?: string;
 }
 
-/**
- * Admin user list response
- */
-export type AdminUserListResponse = PageResponse<AdminUser>;
-
-/**
- * Suspend user request
- */
-export interface SuspendUserRequest {
-    reason: string;
-    duration?: number; // days, null = permanent
-}
-
-/**
- * Admin organization list item
- */
-export interface AdminOrganization extends Organization {
-    ownerEmail: string;
-    ownerName: string;
+export interface AdminBusiness {
+    id: string;
+    ownerName: string | null;
+    ownerEmail: string | null;
+    longName: string;
+    slug: string;
+    logoUrl: string | null;
+    status: string;
+    isVerified: boolean;
+    isFeatured: boolean;
+    featuredUntil: string | null;
+    createdAt: string;
+    city: string | null;
+    categoryName: string | null;
     reviewCount: number;
-    averageRating: number;
+    averageRating: number | null;
     viewsThisMonth: number;
+    /** Reliée à son organisation dans le kernel, sans quoi elle ne peut pas vendre en ligne */
+    kernelLinked: boolean;
 }
 
-/**
- * Admin organization list response
- */
-export type AdminOrganizationListResponse = PageResponse<AdminOrganization>;
-
-/**
- * Category management
- */
-export interface AdminCategory extends BaseEntity {
+export interface AdminCategory {
+    id: string;
+    parentId: string | null;
     name: string;
     slug: string;
-    description?: string;
-    icon?: string;
-    imageUrl?: string;
-    color?: string;
-    parentId?: string;
-    parentName?: string;
-    organizationCount: number;
+    description: string | null;
+    imageUrl: string | null;
+    displayOrder: number | null;
+    isActive: boolean | null;
+    organizationCount: number | null;
+}
+
+export interface CategoryInput {
+    name: string;
+    /** null pour une catégorie du premier niveau */
+    parentId: string | null;
+    description: string;
+    imageUrl: string;
     displayOrder: number;
     isActive: boolean;
 }
 
-/**
- * Create/Update category request
- */
-export interface CategoryFormData {
-    name: string;
-    slug?: string;
-    description?: string;
-    icon?: string;
-    imageUrl?: string;
-    color?: string;
-    parentId?: string;
-    displayOrder?: number;
-    isActive?: boolean;
-}
+/** DELETE retire l'avis, WARN le garde et avertit son auteur, DISMISS le garde. */
+export type ReportDecision = 'DELETE' | 'WARN' | 'DISMISS';
 
-/**
- * Report types
- */
-export type ReportType = 'REVIEW' | 'POST' | 'ORGANIZATION' | 'USER';
-
-/**
- * Report status
- */
-export type ReportStatus = 'PENDING' | 'RESOLVED' | 'DISMISSED';
-
-/**
- * Report reason
- */
-export type ReportReason =
-    | 'SPAM'
-    | 'INAPPROPRIATE'
-    | 'HARASSMENT'
-    | 'FALSE_INFORMATION'
-    | 'COPYRIGHT'
-    | 'OTHER';
-
-/**
- * Content report
- */
-export interface ContentReport extends BaseEntity {
-    type: ReportType;
-    targetId: string;
-    targetTitle?: string;
-    targetContent?: string;
-    reason: ReportReason;
-    description?: string;
-    reporterId: string;
-    reporterName: string;
-    status: ReportStatus;
-    moderatorId?: string;
-    moderatorNotes?: string;
-    resolvedAt?: string;
-}
-
-/**
- * Report list response
- */
-export type ReportListResponse = PageResponse<ContentReport>;
-
-/**
- * Resolve report request
- */
-export interface ResolveReportRequest {
-    action: 'DELETE' | 'WARN' | 'DISMISS';
-    notes?: string;
-}
-
-/**
- * Chart data for admin dashboard
- */
-export interface ChartDataPoint {
-    date: string;
-    value: number;
-    label?: string;
-}
-
-/**
- * Distribution data
- */
-export interface DistributionItem {
-    name: string;
-    value: number;
-    percentage: number;
-    color?: string;
+/** Signalement d'un avis. */
+export interface ReviewReport {
+    id: string;
+    targetTitle: string | null;
+    targetContent: string | null;
+    targetRating: number;
+    /** « flagged » : masqué par le nombre de signalements, en attendant une décision */
+    targetStatus: string;
+    targetAuthor: string | null;
+    reportCount: number;
+    organizationName: string | null;
+    organizationSlug: string | null;
+    reason: string;
+    description: string | null;
+    reporterName: string | null;
+    status: 'PENDING' | 'RESOLVED' | 'DISMISSED';
+    actionTaken: 'deleted' | 'warning' | 'none' | null;
+    moderatorNotes: string | null;
+    createdAt: string;
+    resolvedAt: string | null;
 }

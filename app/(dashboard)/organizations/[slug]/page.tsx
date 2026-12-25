@@ -1,138 +1,117 @@
 'use client';
 
-import { useParams } from 'next/navigation';
-import { useQuery } from '@tanstack/react-query';
-import { getOrganizationBySlug } from '@/lib/api/public';
-import { getAnalyticsSummary } from '@/lib/api/analytics';
-import { Button, buttonVariants } from '@/components/ui/button';
 import Link from 'next/link';
-import { Eye, MousePointer, Search, Users, ArrowRight, Plus, Megaphone, BarChart3 } from 'lucide-react';
-import { format, subDays } from 'date-fns';
-import { cn } from '@/lib/utils/cn';
+import { useRouter } from 'next/navigation';
+import { useQuery } from '@tanstack/react-query';
+import { useTranslations } from 'next-intl';
+import { ChevronRight } from 'lucide-react';
 
-export default function OrganizationDashboardPage() {
-    const params = useParams();
-    const slug = params.slug as string;
+import { managedActivityKey } from '@/components/features/activity/use-activity-change';
+import { unreadMessagesKey } from '@/components/features/messages/message-details';
+import { OrderRow } from '@/components/features/orders/orders-view';
+import { PageTitle } from '@/components/layout/page-title';
+import { StatTile } from '@/components/ui/stat-tile';
+import { getManagedActivity } from '@/lib/api/activity';
+import { getStatistics } from '@/lib/api/analytics';
+import { getUnreadMessageCount } from '@/lib/api/inquiries';
+import { getOrderSummary, getReceivedOrders } from '@/lib/api/orders';
+import { useFormat } from '@/lib/hooks/use-format';
+import { useCurrentOrganization, type MyOrganization } from '@/lib/hooks/use-my-organizations';
 
-    const { data: org, isLoading } = useQuery({
-        queryKey: ['organization', slug],
-        queryFn: () => getOrganizationBySlug(slug),
+/** Accueil d'une entreprise : ce qui attend l'équipe aujourd'hui, puis ce qui manque à la fiche. */
+export default function BusinessHomePage() {
+    const t = useTranslations('businessHome');
+    const f = useFormat();
+    const router = useRouter();
+    const { organization: current, canEdit } = useCurrentOrganization();
+    const organization = current!;
+    const base = `/organizations/${organization.slug}`;
+    const { data: summary } = useQuery({ queryKey: ['order-summary', organization.id], queryFn: () => getOrderSummary(organization.id) });
+    const { data: unread } = useQuery({ queryKey: unreadMessagesKey(organization.id), queryFn: () => getUnreadMessageCount(organization.id) });
+    const { data: pending } = useQuery({
+        queryKey: ['received-orders', organization.id, 'home'],
+        queryFn: () => getReceivedOrders(organization.id, { status: ['PENDING'], size: 3 }),
     });
-
-    // Fetch analytics summary for the last 30 days
-    const { data: analytics, isLoading: analyticsLoading } = useQuery({
-        queryKey: ['analytics-summary', org?.id, '30d'],
-        queryFn: () => getAnalyticsSummary(
-            org!.id,
-            format(subDays(new Date(), 30), 'yyyy-MM-dd'),
-            format(new Date(), 'yyyy-MM-dd')
-        ),
-        enabled: !!org?.id,
-    });
-
-    if (isLoading) return <div>Chargement...</div>;
-    if (!org) return <div>Entreprise non trouvée</div>;
-
-    const stats = [
-        { label: 'Vues', value: analytics?.totalViews ?? 0, icon: Eye, color: 'text-blue-500' },
-        { label: 'Clics', value: analytics?.totalClicks ?? 0, icon: MousePointer, color: 'text-green-500' },
-        { label: 'Impressions', value: analytics?.totalSearchImpressions ?? 0, icon: Search, color: 'text-purple-500' },
-        { label: 'Visiteurs', value: analytics?.uniqueVisitors ?? 0, icon: Users, color: 'text-orange-500' },
-    ];
 
     return (
         <div className="space-y-8">
-            <div className="flex items-center justify-between">
-                <div>
-                    <h1 className="text-3xl font-bold tracking-tight">{org.longName}</h1>
-                    <p className="text-muted-foreground">Tableau de bord de l'entreprise</p>
-                </div>
-                <div className="flex gap-2">
-                    <Link
-                        href={`/business/${org.slug}`}
-                        target="_blank"
-                        className={buttonVariants({ variant: 'outline' })}
-                    >
-                        Voir la page publique
-                    </Link>
-                    <Link
-                        href={`/organizations/${org.slug}/edit`}
-                        className={buttonVariants()}
-                    >
-                        Modifier les infos
-                    </Link>
-                </div>
+            <PageTitle title={organization.longName} description={t('text')} />
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                <StatTile label={t('toHandle')} value={summary && f.number(summary.toHandle)} href={`${base}/orders`} highlight={!!summary?.toHandle} />
+                <StatTile label={t('unread')} value={unread === undefined ? undefined : f.number(unread)} href={`${base}/inquiries`} highlight={!!unread} />
+                <StatTile label={t('bookingsToday')} value={summary && f.number(summary.bookingsToday)} href={`${base}/orders`} />
+                <StatTile label={t('monthAmount')} value={summary && f.money(summary.amountMonth)} href={`${base}/orders`} />
             </div>
 
-            {/* Analytics Overview */}
-            <div className="rounded-xl border bg-card p-6 shadow-sm">
-                <div className="flex items-center justify-between mb-4">
-                    <div className="flex items-center gap-2">
-                        <BarChart3 className="h-5 w-5 text-primary" />
-                        <h3 className="font-semibold">Statistiques (30 derniers jours)</h3>
-                    </div>
-                    <Link
-                        href={`/organizations/${org.slug}/analytics`}
-                        className={cn(buttonVariants({ variant: 'ghost', size: 'sm' }), "gap-1")}
-                    >
-                        Voir tout
-                        <ArrowRight className="h-4 w-4" />
-                    </Link>
-                </div>
+            {!!pending?.content.length && (
+                <section className="space-y-3">
+                    <h2 className="text-lg font-semibold">{t('pendingTitle')}</h2>
+                    <ul className="space-y-3">
+                        {pending.content.map((order) => <OrderRow key={order.id} order={order} onSelect={() => router.push(`${base}/orders?order=${order.id}`)} />)}
+                    </ul>
+                </section>
+            )}
 
-                <div className="grid gap-4 md:grid-cols-4">
-                    {stats.map((stat) => (
-                        <div key={stat.label} className="flex items-center gap-3 rounded-lg bg-muted/50 p-4">
-                            <div className={`rounded-full bg-background p-2 ${stat.color}`}>
-                                <stat.icon className="h-5 w-5" />
-                            </div>
-                            <div>
-                                <p className="text-2xl font-bold">
-                                    {analyticsLoading ? '...' : stat.value.toLocaleString('fr-FR')}
-                                </p>
-                                <p className="text-sm text-muted-foreground">{stat.label}</p>
-                            </div>
-                        </div>
-                    ))}
-                </div>
-            </div>
-
-            <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-                {/* Quick Actions */}
-                <div className="rounded-xl border bg-card p-6 shadow-sm space-y-2">
-                    <h3 className="font-semibold mb-4">Actions rapides</h3>
-                    <Link
-                        href={`/organizations/${org.slug}/posts`}
-                        className={cn(buttonVariants({ variant: 'ghost' }), "w-full justify-start gap-2")}
-                    >
-                        <Plus className="h-4 w-4" />
-                        Créer un post
-                    </Link>
-                    <Link
-                        href={`/organizations/${org.slug}/promotions`}
-                        className={cn(buttonVariants({ variant: 'ghost' }), "w-full justify-start gap-2")}
-                    >
-                        <Megaphone className="h-4 w-4" />
-                        Lancer une promotion
-                    </Link>
-                    <Link
-                        href={`/organizations/${org.slug}/analytics`}
-                        className={cn(buttonVariants({ variant: 'ghost' }), "w-full justify-start gap-2")}
-                    >
-                        <BarChart3 className="h-4 w-4" />
-                        Voir les statistiques
-                    </Link>
-                </div>
-
-                {/* Recent Activity Placeholder */}
-                <div className="rounded-xl border bg-card p-6 shadow-sm lg:col-span-2">
-                    <h3 className="font-semibold mb-4">Activité récente</h3>
-                    <p className="text-sm text-muted-foreground">
-                        Les dernières activités de votre entreprise apparaîtront ici.
-                    </p>
-                </div>
-            </div>
+            {canEdit && <NextSteps organization={organization} base={base} />}
+            {canEdit && <Audience organizationId={organization.id} base={base} />}
         </div>
     );
 }
 
+interface Step {
+    key: 'branch' | 'logo' | 'description' | 'services' | 'activity' | 'verification';
+    href: string;
+}
+
+/** Ce qui manque à la fiche ; la section disparaît quand tout est fait. */
+function NextSteps({ organization, base }: { organization: MyOrganization; base: string }) {
+    const t = useTranslations('businessHome');
+    const { data: activity } = useQuery({ queryKey: managedActivityKey(organization.id), queryFn: () => getManagedActivity(organization.id) });
+    const candidates: (Step | false)[] = [
+        !organization.city && { key: 'branch', href: `${base}/branches` },
+        !organization.logoUrl && { key: 'logo', href: `${base}/edit` },
+        !organization.description?.trim() && { key: 'description', href: `${base}/edit` },
+        activity?.services.length === 0 && { key: 'services', href: `${base}/services` },
+        activity?.status === 'NONE' && { key: 'activity', href: `${base}/activity` },
+        !organization.isVerified && { key: 'verification', href: `${base}/verification` },
+    ];
+    const steps = candidates.filter((step): step is Step => !!step);
+    if (steps.length === 0) return null;
+    return (
+        <section className="space-y-3">
+            <h2 className="text-lg font-semibold">{t('stepsTitle')}</h2>
+            <ul className="divide-y rounded-xl border bg-card">
+                {steps.map(({ key, href }) => (
+                    <li key={key}>
+                        <Link href={href} className="flex items-center gap-4 p-4 transition-colors hover:bg-accent/50">
+                            <span className="min-w-0 flex-1">
+                                <span className="block font-medium">{t(`steps.${key}`)}</span>
+                                <span className="block text-sm text-muted-foreground">{t(`steps.${key}Text`)}</span>
+                            </span>
+                            <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden />
+                        </Link>
+                    </li>
+                ))}
+            </ul>
+        </section>
+    );
+}
+
+function Audience({ organizationId, base }: { organizationId: string; base: string }) {
+    const t = useTranslations('businessHome');
+    const f = useFormat();
+    const { data } = useQuery({ queryKey: ['statistics', organizationId, 30], queryFn: () => getStatistics(organizationId, 30) });
+    return (
+        <section className="space-y-3">
+            <div className="flex items-baseline justify-between gap-4">
+                <h2 className="text-lg font-semibold">{t('audienceTitle')}</h2>
+                <Link href={`${base}/analytics`} className="text-sm font-medium text-primary hover:underline">{t('audienceMore')}</Link>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-3">
+                <StatTile label={t('views')} value={data && f.number(data.totalViews)} />
+                <StatTile label={t('visitors')} value={data && f.number(data.uniqueVisitors)} />
+                <StatTile label={t('actions')} value={data && f.number(data.totalClicks)} />
+            </div>
+        </section>
+    );
+}

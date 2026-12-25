@@ -1,6 +1,7 @@
 'use client';
 
-import { Building, Receipt, Users, Wallet, Calendar, FileText } from 'lucide-react';
+import { useTranslations } from 'next-intl';
+import { Building, Receipt, Calendar, FileText } from 'lucide-react';
 import {
     Accordion,
     AccordionContent,
@@ -24,6 +25,7 @@ interface OrgLegalInfoProps {
 }
 
 export function OrgLegalInfo({ organization, headquartersAddress }: OrgLegalInfoProps) {
+    const t = useTranslations('business');
     const hasLegalInfo = organization.legalForm || organization.registrationNumber ||
         organization.taxNumber || organization.yearFounded;
 
@@ -32,22 +34,22 @@ export function OrgLegalInfo({ organization, headquartersAddress }: OrgLegalInfo
     const infoItems = [
         {
             icon: Building,
-            label: 'Forme juridique',
+            label: t('legalForm'),
             value: organization.legalForm,
         },
         {
             icon: FileText,
-            label: 'Numéro de registre',
+            label: t('registrationNumber'),
             value: organization.registrationNumber,
         },
         {
             icon: Receipt,
-            label: 'Numéro fiscal',
+            label: t('taxNumber'),
             value: organization.taxNumber,
         },
         {
             icon: Calendar,
-            label: 'Année de création',
+            label: t('yearFounded'),
             value: organization.yearFounded?.toString(),
         },
     ].filter(item => item.value);
@@ -58,7 +60,7 @@ export function OrgLegalInfo({ organization, headquartersAddress }: OrgLegalInfo
         <Accordion type="single" collapsible className="w-full">
             <AccordionItem value="legal-info" className="border rounded-lg px-4">
                 <AccordionTrigger className="text-lg font-semibold hover:no-underline">
-                    Informations légales
+                    {t('legalInfo')}
                 </AccordionTrigger>
                 <AccordionContent>
                     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 pb-2">
@@ -83,7 +85,7 @@ export function OrgLegalInfo({ organization, headquartersAddress }: OrgLegalInfo
                                     <Building className="h-4 w-4" />
                                 </div>
                                 <div>
-                                    <p className="text-xs text-muted-foreground">Siège social</p>
+                                    <p className="text-xs text-muted-foreground">{t('headquarters')}</p>
                                     <p className="font-medium">
                                         {headquartersAddress.addressLine1 || headquartersAddress.neighborhood || headquartersAddress.city}
                                     </p>

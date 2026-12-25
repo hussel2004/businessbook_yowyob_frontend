@@ -1,19 +1,11 @@
-import { Metadata } from 'next';
-import { getOrganizationBySlug } from '@/lib/api/public';
+import type { Metadata } from 'next';
+import { getTranslations } from 'next-intl/server';
 import AgencyPageClient from './client';
-import { notFound } from 'next/navigation';
-
-interface PageProps {
-    params: { slug: string };
-}
 
 export async function generateMetadata(): Promise<Metadata> {
-    return {
-        title: `Agence | BusinessBook`,
-        description: `Détails de l'agence`,
-    };
+    return { title: (await getTranslations('business'))('branchPage') };
 }
 
-export default async function AgencyPage({ params }: PageProps) {
+export default function AgencyPage({ params }: { params: { slug: string } }) {
     return <AgencyPageClient slug={params.slug} />;
 }

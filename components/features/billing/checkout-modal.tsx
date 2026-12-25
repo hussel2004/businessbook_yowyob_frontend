@@ -1,221 +1,95 @@
 'use client';
 
-import { useState } from 'react';
+import { useId, useState } from 'react';
+import { useMutation } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
-import { Smartphone, Info, Loader2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 
-import {
-    Modal,
-    ModalHeader,
-    ModalTitle,
-    ModalBody,
-    ModalFooter,
-} from '@/components/ui/modal';
 import { Button } from '@/components/ui/button';
+import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { cn } from '@/lib/utils/cn';
-import { formatPrice } from '@/lib/utils/format';
-import type { CheckoutResponse, PaymentMethod } from '@/lib/api/billing';
-
-export interface CheckoutLine {
-    label: string;
-    value: string;
-    highlight?: boolean;
-}
+import { Modal, ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@/components/ui/modal';
+import { errorMessage } from '@/lib/api/client';
+import type { Checkout, PaymentStatus } from '@/lib/api/billing';
+import { useFormat } from '@/lib/hooks/use-format';
+import { PendingPayment } from './pending-payment';
 
 interface CheckoutModalProps {
-    open: boolean;
-    onOpenChange: (open: boolean) => void;
     title: string;
-    /** Lignes du récapitulatif (formule, période, réduction…) */
-    lines: CheckoutLine[];
-    /**
-     * Montant affiché, à titre indicatif. Le montant réellement encaissé est
-     * recalculé par le serveur — le client n'en envoie jamais.
-     */
+    lines: { label: string; value: string }[];
+    /** Montant affiché ; celui qui est encaissé est calculé par le serveur */
     total: number;
-    /**
-     * Lance l'encaissement côté serveur. Renvoie l'ordre de paiement, dont la
-     * redirectUrl vers le fournisseur.
-     */
-    onCheckout: (method: PaymentMethod, payerReference: string) => Promise<CheckoutResponse>;
-    /** Appelé quand le paiement est acquitté sans redirection (cas rare). */
-    onPaid?: () => Promise<void> | void;
-    /** Note affichée sous le récapitulatif (ex: info renouvellement) */
-    footnote?: string;
+    note?: string;
+    checkout: (phone: string) => Promise<Checkout>;
+    check: (orderId: string) => Promise<PaymentStatus>;
+    onPaid: () => void;
+    onClose: () => void;
 }
 
-function isValidMomoNumber(phone: string): boolean {
-    const digits = phone.replace(/\D/g, '');
-    return /^6\d{8}$/.test(digits) || /^2376\d{8}$/.test(digits);
+/** Numéro mobile camerounais, avec ou sans indicatif, tel que l'opérateur l'attend ; null s'il est incomplet. */
+export function mobileMoneyNumber(phone: string): string | null {
+    const digits = phone.replace(/\D/g, '').replace(/^(00)?237(?=6)/, '');
+    return /^6\d{8}$/.test(digits) ? digits : null;
 }
 
-/**
- * Récapitulatif de commande puis paiement Mobile Money.
- *
- * Le paiement se conclut chez le fournisseur : on récupère une URL de paiement
- * auprès du serveur et on y redirige l'utilisateur. La confirmation se fait au
- * retour, côté page, en relisant le statut — jamais sur la seule redirection.
- */
-export function CheckoutModal({
-    open,
-    onOpenChange,
-    title,
-    lines,
-    total,
-    onCheckout,
-    onPaid,
-    footnote,
-}: CheckoutModalProps) {
+/** Récapitulatif, numéro Mobile Money, puis attente de la confirmation de l'opérateur. */
+export function CheckoutModal({ title, lines, total, note, checkout, check, onPaid, onClose }: CheckoutModalProps) {
     const t = useTranslations('payment');
     const tCommon = useTranslations('common');
-
-    const [method, setMethod] = useState<PaymentMethod>('MOBILE_MONEY');
+    const { money } = useFormat();
+    const phoneId = useId();
     const [phone, setPhone] = useState('');
-    const [phoneError, setPhoneError] = useState(false);
-    const [processing, setProcessing] = useState(false);
-    const [redirecting, setRedirecting] = useState(false);
+    const [wrongPhone, setWrongPhone] = useState(false);
+    const [order, setOrder] = useState<Checkout | null>(null);
 
-    const handlePay = async () => {
-        if (method === 'MOBILE_MONEY' && !isValidMomoNumber(phone)) {
-            setPhoneError(true);
-            return;
-        }
-        setPhoneError(false);
-        setProcessing(true);
-        try {
-            const order = await onCheckout(method, phone.replace(/\D/g, ''));
-
-            if (order.redirectUrl) {
-                // Le fournisseur prend la main : on quitte l'application.
-                setRedirecting(true);
-                window.location.href = order.redirectUrl;
-                return;
-            }
-
-            if (order.status === 'SUCCESS') {
-                await onPaid?.();
-                toast.success(t('success'));
-                onOpenChange(false);
-            } else if (order.status === 'CANCELLED') {
-                toast.error(t('cancelled'));
-            } else if (order.status === 'PENDING') {
-                toast(t('pending'));
-                onOpenChange(false);
-            } else {
-                toast.error(t('failed'));
-            }
-        } catch (error) {
-            const message = error instanceof Error ? error.message : t('failed');
-            toast.error(message || t('failed'));
-        } finally {
-            setProcessing(false);
-        }
+    const settle = (status: PaymentStatus) => {
+        if (status === 'SUCCESS') return onPaid();
+        setOrder(null);
+        toast.error(t(status === 'CANCELLED' ? 'cancelled' : 'failed'));
+    };
+    const start = useMutation({
+        mutationFn: checkout,
+        onSuccess: (created) => (created.status === 'PENDING' ? setOrder(created) : settle(created.status)),
+        onError: (e) => toast.error(errorMessage(e, t('notStarted'))),
+    });
+    const submit = (e: React.FormEvent) => {
+        e.preventDefault();
+        const number = mobileMoneyNumber(phone);
+        setWrongPhone(!number);
+        if (number) start.mutate(number);
     };
 
-    const busy = processing || redirecting;
-
-    const methods: { id: PaymentMethod; label: string }[] = [
-        { id: 'MOBILE_MONEY', label: t('mtnMomo') },
-    ];
-
     return (
-        <Modal open={open} onOpenChange={busy ? () => undefined : onOpenChange}>
-            <ModalHeader>
-                <ModalTitle>{title}</ModalTitle>
-            </ModalHeader>
-            <ModalBody className="space-y-6">
-                {/* Récapitulatif */}
-                <div className="rounded-lg border divide-y">
-                    {lines.map((line, idx) => (
-                        <div
-                            key={idx}
-                            className={cn(
-                                'flex items-center justify-between px-4 py-3 text-sm',
-                                line.highlight && 'text-emerald-600 dark:text-emerald-400'
-                            )}
-                        >
-                            <span className="text-muted-foreground">{line.label}</span>
-                            <span className="font-medium">{line.value}</span>
-                        </div>
-                    ))}
-                    <div className="flex items-center justify-between px-4 py-3">
-                        <span className="font-semibold">{tCommon('total')}</span>
-                        <span className="text-lg font-bold text-primary">{formatPrice(total)}</span>
-                    </div>
-                </div>
-
-                {footnote && (
-                    <p className="text-xs text-muted-foreground">{footnote}</p>
-                )}
-
-                {/* Moyen de paiement */}
-                <div className="space-y-2">
-                    <Label>{t('method')}</Label>
-                    <div className="grid grid-cols-2 gap-3">
-                        {methods.map((m) => (
-                            <button
-                                key={m.id}
-                                type="button"
-                                onClick={() => setMethod(m.id)}
-                                disabled={busy}
-                                className={cn(
-                                    'flex items-center gap-2 rounded-lg border p-3 text-sm font-medium transition-colors',
-                                    method === m.id
-                                        ? 'border-primary bg-primary/5 text-primary'
-                                        : 'hover:bg-muted'
-                                )}
-                            >
-                                <Smartphone className="h-4 w-4 shrink-0" />
-                                {m.label}
-                            </button>
+        <Modal open onOpenChange={onClose}>
+            <ModalHeader><ModalTitle>{title}</ModalTitle></ModalHeader>
+            <form onSubmit={submit} noValidate>
+                <ModalBody className="space-y-6">
+                    <dl className="divide-y rounded-lg border text-sm">
+                        {lines.map((line) => (
+                            <div key={line.label} className="flex justify-between gap-4 px-4 py-3">
+                                <dt className="text-muted-foreground">{line.label}</dt>
+                                <dd className="text-right font-medium">{line.value}</dd>
+                            </div>
                         ))}
-                    </div>
-                </div>
-
-                {/* Numéro */}
-                <div className="space-y-2">
-                    <Label htmlFor="momo-phone">{t('phoneNumber')}</Label>
-                    <Input
-                        id="momo-phone"
-                        type="tel"
-                        placeholder={t('phonePlaceholder')}
-                        value={phone}
-                        onChange={(e) => setPhone(e.target.value)}
-                        disabled={busy}
-                    />
-                    {phoneError && (
-                        <p className="text-xs text-destructive">{t('phoneInvalid')}</p>
-                    )}
-                </div>
-
-                {/* Le paiement se finalise chez l'opérateur */}
-                <div className="flex items-start gap-2 rounded-lg border border-primary/30 bg-primary/5 p-3 text-xs text-muted-foreground">
-                    <Info className="h-4 w-4 shrink-0 mt-0.5 text-primary" />
-                    <span>{t('redirectNotice')}</span>
-                </div>
-            </ModalBody>
-            <ModalFooter className="gap-2">
-                <Button
-                    variant="outline"
-                    onClick={() => onOpenChange(false)}
-                    disabled={busy}
-                >
-                    {tCommon('cancel')}
-                </Button>
-                <Button onClick={handlePay} disabled={busy}>
-                    {busy ? (
-                        <>
-                            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                            {redirecting ? t('redirecting') : t('processing')}
-                        </>
+                        <div className="flex items-baseline justify-between gap-4 px-4 py-3">
+                            <dt className="font-semibold">{tCommon('total')}</dt>
+                            <dd className="text-lg font-bold tabular-nums">{money(total)}</dd>
+                        </div>
+                    </dl>
+                    {note && <p className="text-sm text-muted-foreground">{note}</p>}
+                    {order ? (
+                        <PendingPayment payUrl={order.redirectUrl} check={() => check(order.paymentOrderId)} onSettled={settle} />
                     ) : (
-                        t('payNow')
+                        <Field id={phoneId} label={t('phone')} hint={t('phoneHint')} error={wrongPhone ? t('phoneInvalid') : undefined}>
+                            <Input id={phoneId} type="tel" inputMode="tel" autoComplete="tel" placeholder="6 99 00 11 22" value={phone} onChange={(e) => setPhone(e.target.value)} />
+                        </Field>
                     )}
-                </Button>
-            </ModalFooter>
+                </ModalBody>
+                <ModalFooter className="gap-2">
+                    <Button type="button" variant="outline" onClick={onClose}>{tCommon(order ? 'close' : 'cancel')}</Button>
+                    {!order && <Button type="submit" isLoading={start.isPending}>{t('pay', { amount: money(total) })}</Button>}
+                </ModalFooter>
+            </form>
         </Modal>
     );
 }

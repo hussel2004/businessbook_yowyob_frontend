@@ -16,13 +16,14 @@ FROM node:20-alpine AS builder
 WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1
 
-# Variables NEXT_PUBLIC_* : injectees au build, pas au runtime
+# Lues a la construction, pas au demarrage : BACKEND_URL est ecrite dans les
+# redirections de /api et /uploads vers le backend.
+ARG BACKEND_URL
 ARG NEXT_PUBLIC_API_URL
 ARG NEXT_PUBLIC_APP_URL
-ARG NEXT_PUBLIC_ORS_API_KEY
-ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL \
-    NEXT_PUBLIC_APP_URL=$NEXT_PUBLIC_APP_URL \
-    NEXT_PUBLIC_ORS_API_KEY=$NEXT_PUBLIC_ORS_API_KEY
+ENV BACKEND_URL=$BACKEND_URL \
+    NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL \
+    NEXT_PUBLIC_APP_URL=$NEXT_PUBLIC_APP_URL
 
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .

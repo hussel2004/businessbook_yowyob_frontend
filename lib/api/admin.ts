@@ -1,333 +1,70 @@
-/**
- * Admin API functions
- * For SUPER_ADMIN operations
- */
+import { del, get, post, put } from './client';
+import type { AdminAccount, AdminBusiness, AdminCategory, AdminStats, CategoryInput, ReportDecision, ReviewReport } from '@/types/admin';
+import type { PageResponse } from '@/types/api';
+import type { VerificationDocument } from '@/types/organization';
 
-import { apiClient } from './client';
-import { ENDPOINTS } from './endpoints';
-import type {
-    AdminDashboardStats,
-    VerificationRequest,
-    VerificationListResponse,
-    ApproveVerificationRequest,
-    RejectVerificationRequest,
-    AdminUser,
-    AdminUserListResponse,
-    SuspendUserRequest,
-    AdminOrganization,
-    AdminOrganizationListResponse,
-    AdminCategory,
-    CategoryFormData,
-    ContentReport,
-    ReportListResponse,
-    ResolveReportRequest,
-    ChartDataPoint,
-    DistributionItem,
-} from '@/types/admin';
-
-// ============================
-// Dashboard
-// ============================
-
-/**
- * Get admin dashboard stats
- */
-export async function getAdminDashboardStats(): Promise<AdminDashboardStats> {
-    const response = await apiClient.get<AdminDashboardStats>('/admin/dashboard/stats');
-    return response.data;
+interface PageQuery {
+    page: number;
+    size: number;
 }
 
-/**
- * Get new signups chart data
- */
-export async function getSignupsChartData(days: number = 30): Promise<ChartDataPoint[]> {
-    const response = await apiClient.get<ChartDataPoint[]>('/admin/dashboard/signups', {
-        params: { days }
-    });
-    return response.data;
-}
+// Chiffres
 
-/**
- * Get category distribution
- */
-export async function getCategoryDistribution(): Promise<DistributionItem[]> {
-    const response = await apiClient.get<DistributionItem[]>('/admin/dashboard/categories');
-    return response.data;
-}
+export const getAdminStats = () => get<AdminStats>('/admin/dashboard/stats');
 
-/**
- * Get city distribution
- */
-export async function getCityDistribution(): Promise<DistributionItem[]> {
-    const response = await apiClient.get<DistributionItem[]>('/admin/dashboard/cities');
-    return response.data;
-}
+/** Un point par jour, même sans inscription. */
+export const getSignups = (days: number) => get<{ date: string; value: number }[]>('/admin/dashboard/signups', { days });
 
-// ============================
-// Verifications
-// ============================
+export const getBusinessesBy = (dimension: 'categories' | 'cities') => get<{ name: string; value: number }[]>(`/admin/dashboard/${dimension}`);
 
-/**
- * Get pending verifications
- */
-export async function getPendingVerifications(params?: {
-    page?: number;
-    size?: number;
-    status?: string;
-}): Promise<VerificationListResponse> {
-    const response = await apiClient.get<VerificationListResponse>(ENDPOINTS.ADMIN.VERIFICATIONS, {
-        params
-    });
-    return response.data;
-}
+// Comptes
 
-/**
- * Get verification count
- */
-export async function getVerificationCount(): Promise<{ count: number }> {
-    const response = await apiClient.get<{ count: number }>(ENDPOINTS.ADMIN.VERIFICATIONS_COUNT);
-    return response.data;
-}
+export const getAccounts = (query: PageQuery & { search?: string; role?: AdminAccount['role']; status?: 'ACTIVE' | 'SUSPENDED' }) =>
+    get<PageResponse<AdminAccount>>('/admin/users', { ...query });
 
-/**
- * Get single verification
- */
-export async function getVerification(id: string): Promise<VerificationRequest> {
-    const response = await apiClient.get<VerificationRequest>(`/admin/verifications/${id}`);
-    return response.data;
-}
+export const suspendAccount = (id: string, reason: string) => post(`/admin/users/${id}/suspend`, { reason });
 
-/**
- * Approve verification
- */
-export async function approveVerification(
-    id: string,
-    data?: ApproveVerificationRequest
-): Promise<VerificationRequest> {
-    const response = await apiClient.post<VerificationRequest>(
-        ENDPOINTS.ADMIN.APPROVE(id),
-        data || {}
-    );
-    return response.data;
-}
+export const reactivateAccount = (id: string) => post(`/admin/users/${id}/reactivate`);
 
-/**
- * Reject verification
- */
-export async function rejectVerification(
-    id: string,
-    data: RejectVerificationRequest
-): Promise<VerificationRequest> {
-    const response = await apiClient.post<VerificationRequest>(
-        ENDPOINTS.ADMIN.REJECT(id),
-        data
-    );
-    return response.data;
-}
+// Entreprises
 
-// ============================
-// Users
-// ============================
+export const getBusinesses = (query: PageQuery & { search?: string; status?: string; verified?: boolean }) =>
+    get<PageResponse<AdminBusiness>>('/admin/organizations', { ...query });
 
-/**
- * Get all users (admin)
- */
-export async function getAdminUsers(params?: {
-    page?: number;
-    size?: number;
-    search?: string;
-    role?: string;
-    status?: string;
-}): Promise<AdminUserListResponse> {
-    const response = await apiClient.get<AdminUserListResponse>('/admin/users', { params });
-    return response.data;
-}
+export const suspendBusiness = (id: string, reason: string) => post(`/admin/organizations/${id}/suspend`, { reason });
 
-/**
- * Get user details (admin)
- */
-export async function getAdminUser(id: string): Promise<AdminUser> {
-    const response = await apiClient.get<AdminUser>(`/admin/users/${id}`);
-    return response.data;
-}
+export const reactivateBusiness = (id: string) => post(`/admin/organizations/${id}/reactivate`);
 
-/**
- * Suspend user
- */
-export async function suspendUser(id: string, data: SuspendUserRequest): Promise<AdminUser> {
-    const response = await apiClient.post<AdminUser>(`/admin/users/${id}/suspend`, data);
-    return response.data;
-}
+export const setBusinessVerified = (id: string, verified: boolean) =>
+    (verified ? post : del)(`/admin/organizations/${id}/verify`);
 
-/**
- * Reactivate user
- */
-export async function reactivateUser(id: string): Promise<AdminUser> {
-    const response = await apiClient.post<AdminUser>(`/admin/users/${id}/reactivate`);
-    return response.data;
-}
+/** S'ajoute à la mise en avant en cours. */
+export const featureBusiness = (id: string, days: number) => post(`/admin/organizations/${id}/boost`, { days });
 
-/**
- * Update user role (promote/demote)
- */
-export async function updateUserRole(id: string, role: string): Promise<AdminUser> {
-    const response = await apiClient.patch<AdminUser>(`/admin/users/${id}/role`, { role });
-    return response.data;
-}
+// Pièces de vérification
 
-/**
- * Manually verify user email
- */
-export async function verifyUserEmail(id: string): Promise<AdminUser> {
-    const response = await apiClient.post<AdminUser>(`/admin/users/${id}/verify-email`);
-    return response.data;
-}
+export const getDocuments = (query: PageQuery & { status: VerificationDocument['status'] | 'ALL' }) =>
+    get<PageResponse<VerificationDocument>>('/admin/verifications', { ...query });
 
-/**
- * Delete user
- */
-export async function deleteUser(id: string): Promise<void> {
-    await apiClient.delete(`/admin/users/${id}`);
-}
+/** L'entreprise reçoit aussitôt le badge « vérifiée ». */
+export const approveDocument = (id: string) => post(`/admin/verifications/${id}/approve`);
 
-// ============================
-// Organizations
-// ============================
+export const rejectDocument = (id: string, reason: string) => post(`/admin/verifications/${id}/reject`, { reason });
 
-/**
- * Get all organizations (admin)
- */
-export async function getAdminOrganizations(params?: {
-    page?: number;
-    size?: number;
-    search?: string;
-    status?: string;
-    verified?: boolean;
-    category?: string;
-}): Promise<AdminOrganizationListResponse> {
-    const response = await apiClient.get<AdminOrganizationListResponse>('/admin/organizations', { params });
-    return response.data;
-}
+// Avis signalés
 
-/**
- * Quick verify organization
- */
-export async function quickVerifyOrganization(id: string): Promise<AdminOrganization> {
-    const response = await apiClient.post<AdminOrganization>(`/admin/organizations/${id}/verify`);
-    return response.data;
-}
+export const getReports = (query: PageQuery & { status: ReviewReport['status'] | 'ALL' }) =>
+    get<PageResponse<ReviewReport>>('/admin/reports', { ...query });
 
-/**
- * Remove verification from organization
- */
-export async function unverifyOrganization(id: string): Promise<AdminOrganization> {
-    const response = await apiClient.delete<AdminOrganization>(`/admin/organizations/${id}/verify`);
-    return response.data;
-}
+/** La décision vaut pour tous les signalements en attente du même avis. */
+export const decideReport = (id: string, action: ReportDecision, notes?: string) => post(`/admin/reports/${id}/resolve`, { action, notes });
 
-/**
- * Suspend organization
- */
-export async function suspendOrganization(id: string, reason: string): Promise<AdminOrganization> {
-    const response = await apiClient.post<AdminOrganization>(`/admin/organizations/${id}/suspend`, { reason });
-    return response.data;
-}
+// Catégories
 
-/**
- * Grant Business Booster to organization
- */
-export async function boostOrganization(id: string, days?: number): Promise<void> {
-    await apiClient.post(`/admin/organizations/${id}/boost`, { days });
-}
+/** Toutes, y compris celles que le site n'affiche pas. */
+export const getAllCategories = () => get<AdminCategory[]>('/admin/categories');
 
-// ============================
-// Categories
-// ============================
+export const saveCategory = (id: string | undefined, data: CategoryInput) =>
+    id ? put<AdminCategory>(`/admin/categories/${id}`, data) : post<AdminCategory>('/admin/categories', data);
 
-/**
- * Get all categories (admin)
- */
-export async function getAdminCategories(): Promise<AdminCategory[]> {
-    const response = await apiClient.get<AdminCategory[]>('/admin/categories');
-    return response.data;
-}
-
-/**
- * Create category
- */
-export async function createCategory(data: CategoryFormData): Promise<AdminCategory> {
-    const response = await apiClient.post<AdminCategory>('/admin/categories', data);
-    return response.data;
-}
-
-/**
- * Update category
- */
-export async function updateCategory(id: string, data: CategoryFormData): Promise<AdminCategory> {
-    const response = await apiClient.put<AdminCategory>(`/admin/categories/${id}`, data);
-    return response.data;
-}
-
-/**
- * Delete category
- */
-export async function deleteCategory(id: string): Promise<void> {
-    await apiClient.delete(`/admin/categories/${id}`);
-}
-
-/**
- * Reorder categories
- */
-export async function reorderCategories(
-    orders: { id: string; displayOrder: number }[]
-): Promise<void> {
-    await apiClient.post('/admin/categories/reorder', { orders });
-}
-
-// ============================
-// Reports / Moderation
-// ============================
-
-/**
- * Get content reports
- */
-export async function getContentReports(params?: {
-    page?: number;
-    size?: number;
-    type?: string;
-    status?: string;
-}): Promise<ReportListResponse> {
-    const response = await apiClient.get<ReportListResponse>('/admin/reports', { params });
-    return response.data;
-}
-
-/**
- * Get single report
- */
-export async function getReport(id: string): Promise<ContentReport> {
-    const response = await apiClient.get<ContentReport>(`/admin/reports/${id}`);
-    return response.data;
-}
-
-/**
- * Resolve report
- */
-export async function resolveReport(id: string, data: ResolveReportRequest): Promise<ContentReport> {
-    const response = await apiClient.post<ContentReport>(`/admin/reports/${id}/resolve`, data);
-    return response.data;
-}
-
-/**
- * Get pending reports count
- */
-export async function getPendingReportsCount(): Promise<{ count: number }> {
-    const response = await apiClient.get<{ count: number }>('/admin/reports/count');
-    return response.data;
-}
-/**
- * Reindex all organizations (Search)
- */
-export async function reindexOrganizations(): Promise<{ indexedCount: number; message: string }> {
-    const response = await apiClient.post<{ indexedCount: number; message: string }>('/search/reindex');
-    return response.data;
-}
+export const deleteCategory = (id: string) => del(`/admin/categories/${id}`);

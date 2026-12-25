@@ -1,44 +1,13 @@
-import { apiClient } from './client';
+import { del, get, post } from './client';
 import { ENDPOINTS } from './endpoints';
-import type { Notification, NotificationListResponse } from '@/types/notification';
+import type { Notification } from '@/types/notification';
 
-/**
- * Get user notifications
- */
-export async function getNotifications(params?: {
-    page?: number;
-    size?: number;
-    isRead?: boolean;
-}): Promise<NotificationListResponse> {
-    const response = await apiClient.get<NotificationListResponse>(ENDPOINTS.NOTIFICATIONS.BASE, { params });
-    return response.data;
-}
+export const getNotifications = (page: number, size: number) => get<Notification[]>(ENDPOINTS.NOTIFICATIONS.BASE, { page, size });
 
-/**
- * Get unread notification count
- */
-export async function getUnreadNotificationCount(): Promise<{ count: number }> {
-    const response = await apiClient.get<{ count: number }>(ENDPOINTS.NOTIFICATIONS.UNREAD_COUNT);
-    return response.data;
-}
+export const getUnreadNotificationCount = () => get<{ count: number }>(ENDPOINTS.NOTIFICATIONS.UNREAD_COUNT).then((r) => r.count);
 
-/**
- * Mark notification as read
- */
-export async function markNotificationAsRead(id: string): Promise<void> {
-    await apiClient.post(ENDPOINTS.NOTIFICATIONS.READ(id));
-}
+export const markNotificationAsRead = (id: string) => post<Notification>(ENDPOINTS.NOTIFICATIONS.READ(id));
 
-/**
- * Mark all notifications as read
- */
-export async function markAllNotificationsAsRead(): Promise<void> {
-    await apiClient.post(ENDPOINTS.NOTIFICATIONS.READ_ALL);
-}
+export const markAllNotificationsAsRead = () => post<number>(ENDPOINTS.NOTIFICATIONS.READ_ALL);
 
-/**
- * Delete a notification
- */
-export async function deleteNotification(id: string): Promise<void> {
-    await apiClient.delete(ENDPOINTS.NOTIFICATIONS.BY_ID(id));
-}
+export const deleteNotification = (id: string) => del(ENDPOINTS.NOTIFICATIONS.BY_ID(id));
