@@ -8,7 +8,7 @@ import { byCategoryTree, matchesText } from '@/lib/utils/categories';
 import { contactUrl, networkName } from '@/lib/utils/contacts';
 import { toCsv } from '@/lib/utils/csv';
 import { escapeHtml } from '@/lib/utils/html';
-import { directionsUrl, safeExternalUrl, safeRedirect } from '@/lib/utils/links';
+import { directionsUrl, isOtherProgram, safeExternalUrl, safeRedirect } from '@/lib/utils/links';
 import { hoursText, isOpenNow, type DayHours } from '@/lib/utils/opening-hours';
 import { endOfDay, promotionState, startOfDay, toDay } from '@/lib/utils/promotion';
 import { unitPrice } from '@/lib/utils/service-price';
@@ -155,5 +155,16 @@ describe('listes', () => {
     });
     it('écrit un tableau que le tableur ouvre sans dégât', () => {
         expect(toCsv([['Jour', 'Vues'], ['1 ; 2', 3], ['dit "oui"', 4]])).toBe('\uFEFFJour;Vues\r\n"1 ; 2";3\r\n"dit ""oui""";4');
+    });
+});
+
+describe('liens vers l’espace développeur', () => {
+    it.each(['/developpeur', '/developpeur/console', '/developpeur?plan=PRO'])('%s appartient à un autre programme', (path) => {
+        expect(isOtherProgram(path)).toBe(true);
+        expect(safeRedirect(path)).toBe(path);
+    });
+
+    it.each(['/', '/dashboard', '/developpeurs', '/business/developpeur'])('%s reste dans le site', (path) => {
+        expect(isOtherProgram(path)).toBe(false);
     });
 });

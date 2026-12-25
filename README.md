@@ -12,7 +12,7 @@ copy .env.example .env.local     # adresse du backend et du site
 npm run dev                      # http://localhost:3000
 ```
 
-Pour construire : `npm run build` puis `npm start`. `BACKEND_URL` est lu à la construction ; le changer demande de reconstruire. Le site et le backend de la même branche se déploient ensemble.
+Pour construire : `npm run build` puis `npm start`. `BACKEND_URL` et `CONSOLE_URL` sont lus à la construction ; les changer demande de reconstruire. Le site et le backend de la même branche se déploient ensemble, avec la console (`business-core/frontend`) que le site sert sous `/developpeur`.
 
 ## Vérifier
 

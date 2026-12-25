@@ -16,7 +16,7 @@ import { findAccounts, openSession } from '@/lib/api/auth';
 import { ApiException, errorMessage } from '@/lib/api/client';
 import { useAuthStore } from '@/lib/auth/auth-store';
 import { isEmail } from '@/lib/utils/account';
-import { safeRedirect } from '@/lib/utils/links';
+import { isOtherProgram, safeRedirect } from '@/lib/utils/links';
 import type { KernelAccount, SignInAccounts } from '@/types/user';
 import { AuthHeading } from './auth-heading';
 import { PasswordInput } from './password-input';
@@ -34,7 +34,9 @@ export function LoginForm() {
     const { register, handleSubmit, formState: { errors } } = useForm({ defaultValues: { email: '', password: '' } });
 
     useEffect(() => {
-        if (isAuthenticated) router.replace(destination);
+        if (!isAuthenticated) return;
+        if (isOtherProgram(destination)) window.location.replace(destination);
+        else router.replace(destination);
     }, [destination, isAuthenticated, router]);
 
     const enter = async (accounts: SignInAccounts, account: KernelAccount) => {

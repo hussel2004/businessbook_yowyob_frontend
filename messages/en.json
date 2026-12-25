@@ -67,7 +67,8 @@
         "contact": "Contact",
         "rights": "All rights reserved.",
         "map": "Map",
-        "about": "About"
+        "about": "About",
+        "developers": "Developers"
     },
     "legal": {
         "breadcrumbHome": "Home",
@@ -111,7 +112,8 @@
         "collapse": "Collapse menu",
         "expand": "Expand menu",
         "openMenu": "Open menu",
-        "profile": "My profile"
+        "profile": "My profile",
+        "developerSpace": "Developer space"
     },
     "dashboard": {
         "title": "Dashboard",
@@ -1822,7 +1824,8 @@
                 "saved": "Category saved.",
                 "deleted": "Category deleted."
             }
-        }
+        },
+        "engine": "Developers and plans"
     },
     "contact": {
         "title": "Contact BusinessBook",

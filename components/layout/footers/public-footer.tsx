@@ -4,13 +4,14 @@ import { Facebook, Instagram, Mail, MapPin, Phone, Twitter } from 'lucide-react'
 
 import { Logo } from '@/components/layout/logo';
 import type { Locale } from '@/i18n/config';
+import { DEVELOPER_SPACE, isOtherProgram } from '@/lib/utils/links';
 import { COMPANY, COMPANY_ADDRESS_LINE, getContactChannel, PHONE_NUMBERS, SOCIAL_LINKS } from '@/lib/legal';
 
 const SOCIAL_ICONS = { Facebook, X: Twitter, Instagram } as const;
 
 const COLUMNS = [
     ['navigation', [['home', '/'], ['searchLink', '/search'], ['map', '/map'], ['allCategories', '/categories'], ['promotions', '/promotions']]],
-    ['legal', [['about', '/about'], ['terms', '/terms'], ['privacy', '/privacy'], ['cookies', '/cookies']]],
+    ['legal', [['about', '/about'], ['terms', '/terms'], ['privacy', '/privacy'], ['cookies', '/cookies'], ['developers', DEVELOPER_SPACE]]],
 ] as const;
 
 export function PublicFooter() {
@@ -41,7 +42,10 @@ export function PublicFooter() {
                         <nav key={title} aria-label={t(title)}>
                             <h2 className="mb-4 font-semibold text-foreground">{t(title)}</h2>
                             <ul className="space-y-2">
-                                {links.map(([label, href]) => <li key={href}><Link href={href} className={link}>{t(label)}</Link></li>)}
+                                {links.map(([label, href]) => {
+                                    const Tag = isOtherProgram(href) ? 'a' : Link;
+                                    return <li key={href}><Tag href={href} className={link}>{t(label)}</Tag></li>;
+                                })}
                             </ul>
                         </nav>
                     ))}

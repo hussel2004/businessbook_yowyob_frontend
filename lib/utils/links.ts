@@ -21,6 +21,14 @@ export function directionsUrl(place: { latitude?: number | null; longitude?: num
         : undefined;
 }
 
+/** Adresse de l'espace développeur, qui est un autre programme servi sous le même site. */
+export const DEVELOPER_SPACE = '/developpeur';
+
+/** Le routeur de Next ne connaît pas ces pages : il faut un lien ordinaire. */
+export function isOtherProgram(path: string): boolean {
+    return /^\/developpeur(\/|\?|$)/.test(path);
+}
+
 /** Page interne où revenir après la connexion ; jamais un autre site. */
 export function safeRedirect(path: string | null | undefined, fallback = '/dashboard'): string {
     return path && /^\/(?![/\\])/.test(path) ? path : fallback;

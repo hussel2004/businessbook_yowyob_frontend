@@ -1,4 +1,4 @@
-# Lot D : le site devient la plateforme
+# Lots D et E : le site devient la plateforme
 
 Branche `dev-frontend-business-book`, avec `dev-backend-business-book` côté serveur.
 
@@ -22,6 +22,10 @@ Avant ce lot, le site montrait des entreprises. Il permet maintenant de leur com
 Le menu ne montre que ce que le rôle permet, et une adresse tapée à la main donne une page qui explique pourquoi elle est fermée. Le serveur refuse de toute façon.
 
 **Administration de la plateforme.** Contrôler les documents officiels, décider des avis signalés, suspendre un compte ou une entreprise avec un motif que la personne lit, gérer les catégories.
+
+**Développer sur la plateforme.** « Espace développeur », en bas du menu, ouvre `/developpeur` avec la même session : types métier, applications, clés API, consommation et forfaits. L'administration y entre par « Développeurs et forfaits ».
+
+C'est un autre programme, dans le dépôt `business-core/frontend` ; le site lui transmet ces adresses. `CONSOLE_URL` dit où il se trouve, et se lit à la construction. Un lien vers ces pages est une balise `<a>` ordinaire, pas un `<Link>` : `isOtherProgram()` fait la différence.
 
 ## Ouvrir la vente en ligne
 
@@ -60,5 +64,5 @@ Ensuite : horaires de réservation, remises et limites automatiques, journal des
 - L'argent d'une commande se règle sur place. Seuls le Boost et la publicité se paient en ligne.
 - Le paiement en ligne se confirme quand le site est ouvert ; si l'onglet est fermé avant, il se confirme au retour dans la page.
 - La session du kernel dure 15 minutes et ne se renouvelle pas. À la fin, le site le dit et ramène à la page où l'on était après la connexion.
-- Les noms des catégories et ce qu'écrivent les entreprises ne sont pas traduits.
+- Les noms des catégories et ce qu'écrivent les entreprises ne sont pas traduits. L'espace développeur est en français seulement.
 - Le fond de carte vient d'OpenStreetMap : sans Internet, les repères restent, pas le dessin.

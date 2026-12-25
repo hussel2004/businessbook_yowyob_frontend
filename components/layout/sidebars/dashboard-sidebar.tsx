@@ -7,9 +7,11 @@ import { useTranslations } from 'next-intl';
 import {
     ArrowLeft,
     BarChart3,
+    Blocks,
     Briefcase,
     ChevronLeft,
     ClipboardList,
+    Code2,
     ExternalLink,
     Flag,
     FolderTree,
@@ -45,6 +47,7 @@ import { getOrderSummary } from '@/lib/api/orders';
 import { getUnreadMessageCount } from '@/lib/api/inquiries';
 import { getAssetUrl } from '@/lib/api/endpoints';
 import { cn } from '@/lib/utils/cn';
+import { DEVELOPER_SPACE, isOtherProgram } from '@/lib/utils/links';
 import { Button } from '@/components/ui/button';
 import { Logo } from '@/components/layout/logo';
 
@@ -65,8 +68,9 @@ interface NavGroup {
 function NavLink({ item, collapsed, active, onNavigate }: {
     item: NavItem; collapsed: boolean; active: boolean; onNavigate: () => void;
 }) {
+    const Tag = isOtherProgram(item.href) ? 'a' : Link;
     return (
-        <Link
+        <Tag
             href={item.href}
             onClick={onNavigate}
             title={collapsed ? item.title : undefined}
@@ -89,7 +93,7 @@ function NavLink({ item, collapsed, active, onNavigate }: {
                     {item.count > 99 ? '99+' : item.count}
                 </span>
             )}
-        </Link>
+        </Tag>
     );
 }
 
@@ -139,6 +143,7 @@ export function DashboardSidebar() {
                 { title: tAdmin('categories.title'), href: '/admin/categories', icon: FolderTree },
             ],
         },
+        { items: [{ title: tAdmin('engine'), href: `${DEVELOPER_SPACE}/admin`, icon: Blocks }] },
     ];
 
     const personal: NavGroup[] = [{
@@ -266,6 +271,10 @@ export function DashboardSidebar() {
             </nav>
 
             <div className="space-y-1 border-t p-2">
+                <NavLink
+                    item={{ title: t('developerSpace'), href: `${DEVELOPER_SPACE}/console`, icon: Code2 }}
+                    collapsed={collapsed} active={false} onNavigate={closeMobileUI}
+                />
                 {/* Yowyob Link, application de mise en avant de l'écosystème */}
                 <a
                     href="https://link-dev.yowyob.com/"

@@ -67,7 +67,8 @@
         "contact": "Contact",
         "rights": "Tous droits réservés.",
         "map": "Carte",
-        "about": "À propos"
+        "about": "À propos",
+        "developers": "Développeurs"
     },
     "legal": {
         "breadcrumbHome": "Accueil",
@@ -111,7 +112,8 @@
         "collapse": "Réduire le menu",
         "expand": "Agrandir le menu",
         "openMenu": "Ouvrir le menu",
-        "profile": "Mon profil"
+        "profile": "Mon profil",
+        "developerSpace": "Espace développeur"
     },
     "dashboard": {
         "title": "Tableau de bord",
@@ -1822,7 +1824,8 @@
                 "saved": "Catégorie enregistrée.",
                 "deleted": "Catégorie supprimée."
             }
-        }
+        },
+        "engine": "Développeurs et forfaits"
     },
     "contact": {
         "title": "Contacter BusinessBook",

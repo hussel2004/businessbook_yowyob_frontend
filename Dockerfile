@@ -17,11 +17,14 @@ WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1
 
 # Lues a la construction, pas au demarrage : BACKEND_URL est ecrite dans les
-# redirections de /api et /uploads vers le backend.
+# redirections de /api et /uploads vers le backend, CONSOLE_URL dans celle de
+# /developpeur vers la console Business Core.
 ARG BACKEND_URL
+ARG CONSOLE_URL
 ARG NEXT_PUBLIC_API_URL
 ARG NEXT_PUBLIC_APP_URL
 ENV BACKEND_URL=$BACKEND_URL \
+    CONSOLE_URL=$CONSOLE_URL \
     NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL \
     NEXT_PUBLIC_APP_URL=$NEXT_PUBLIC_APP_URL
 

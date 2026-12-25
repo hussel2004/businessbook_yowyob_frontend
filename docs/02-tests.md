@@ -16,13 +16,14 @@ Sans serveur ni Internet. `test/support.tsx` remplace le serveur : une requête 
 
 Un navigateur réel sur la plateforme complète : le site, les deux backends, la base et le faux kernel. Le navigateur est celui du PC (Edge), rien n'est téléchargé. Sur une autre machine : `E2E_BROWSER=chrome`.
 
-Il faut les comptes de démonstration, et le faux kernel lancé avec les paiements factices ; sans eux, l'achat du Boost est sauté.
+Il faut les comptes de démonstration, et le faux kernel lancé avec les paiements factices ; sans eux, l'achat du Boost est sauté et celui d'un forfait échoue.
 
 | Fichier | Parcours |
 |---|---|
 | `account.spec.ts` | S'inscrire, ouvrir le lien reçu, se connecter, oublier son mot de passe |
 | `business.spec.ts` | Inscrire une entreprise, vendre, être commandé, réservé, sollicité pour un devis, noté, mis en pause, mis en avant |
+| `developer.spec.ts` | Ouvrir l'espace développeur sans se reconnecter, déclarer un métier, créer une application et sa clé, appeler l'API avec, payer un forfait, bloquer un développeur |
 | `life.spec.ts` | Message et réponse, rôles, invitation dans l'équipe, suspension par l'administration |
-| `pages.spec.ts` | Chaque page publique sans erreur ni débordement : bureau, téléphone, anglais, sombre |
+| `pages.spec.ts` | Chaque page publique sans erreur ni débordement : bureau, téléphone, anglais, sombre. Le fond de carte n'est pas téléchargé |
 
 Les parcours créent des entreprises « Atelier … » et des comptes `@essai.local`. À lancer sur une base d'essai, jamais sur des données réelles.
